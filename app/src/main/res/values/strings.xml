@@ -12,3 +12,10 @@
     <string name="receive_not_built">Receiving is not built yet.</string>
     <string name="coming_soon">Coming soon</string>
 </resources>
+    <string name="send_title">Send files</string>
+    <string name="send_choose">Choose files</string>
+    <string name="send_back">Back</string>
+    <string name="send_clear">Clear</string>
+    <string name="send_empty">No files selected yet.</string>
+    <string name="send_selected">%1$d files selected, total %2$s</string>
+    <string name="send_note">Selecting works. Sending to another phone is not built yet.</string>
