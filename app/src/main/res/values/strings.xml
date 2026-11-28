@@ -19,21 +19,39 @@
     <string name="send_clear">Clear</string>
     <string name="send_empty">No files selected yet.</string>
     <string name="send_selected">%1$d files selected, total %2$s</string>
-    <string name="send_note">Selecting works. Sending to another phone is not built yet.</string>
+    <string name="send_note">Files are sent directly to the other phone and checked with SHA-256 after transfer. The connection is not encrypted yet.</string>
+    <string name="send_hint">Tap a device to send the selected files. With no files selected, tapping runs a connection test.</string>
+    <string name="send_sending_to">Sending to %1$s…</string>
+    <string name="send_done">Sent. %1$s received the files and verified them.</string>
 
     <string name="receive_title">Receive files</string>
     <string name="receive_name">This device: %1$s</string>
     <string name="receive_waiting">Waiting for a sender nearby…</string>
     <string name="receive_failed">Could not start receiving. Check that Wi-Fi is on.</string>
     <string name="receive_incoming">Connection test from %1$s</string>
-    <string name="receive_hint">Both phones must be on the same Wi-Fi network, or one phone can share its hotspot and the other joins it.</string>
-    <string name="receive_note">This is a connection test only. No files are received yet, and the test message is not encrypted.</string>
+    <string name="receive_hint">Both phones must be on the same Wi-Fi network, or one phone can share its hotspot and the other joins it. Keep this screen open.</string>
+    <string name="receive_note">You accept or decline every transfer. Files are checked with SHA-256 before they are kept. The connection is not encrypted yet, so use trusted networks only.</string>
+    <string name="receive_request">%1$s wants to send you %2$d file(s), %3$s in total.</string>
+    <string name="receive_more">+%1$d more</string>
+    <string name="receive_accept">Accept</string>
+    <string name="receive_decline">Decline</string>
+    <string name="receive_done">Received and verified %1$d file(s). Saved in Downloads/MyShare.</string>
+
     <string name="nearby_find">Find nearby devices</string>
     <string name="nearby_stop">Stop searching</string>
     <string name="nearby_searching">Searching…</string>
     <string name="nearby_none">No devices found yet. Open Receive on the other phone.</string>
-    <string name="nearby_tap">Tap a device to test the connection.</string>
+    <string name="nearby_tap">Tap a device to send or test the connection.</string>
     <string name="nearby_connected">Reached %1$s. The connection works.</string>
     <string name="nearby_failed">Could not connect. Check that both phones are on the same network.</string>
     <string name="nearby_search_failed">Could not search. Check that Wi-Fi is on.</string>
+
+    <string name="transfer_progress">%1$s (file %2$d of %3$d)</string>
+    <string name="transfer_stats">%1$s of %2$s, %3$s/s, about %4$d s left</string>
+    <string name="transfer_cancel">Cancel</string>
+    <string name="outcome_rejected">The other phone declined the transfer.</string>
+    <string name="outcome_failed">The transfer failed or was interrupted. Incomplete files were removed.</string>
+    <string name="outcome_verify">A file did not pass verification and was not saved.</string>
+    <string name="outcome_cancelled">Transfer cancelled.</string>
+    <string name="outcome_busy">The other phone is busy with another transfer.</string>
 </resources>
