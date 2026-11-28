@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MyShare Premium</string>
+    <string name="status_foundation">Foundation build. File transfer is not built yet.</string>
+</resources>
