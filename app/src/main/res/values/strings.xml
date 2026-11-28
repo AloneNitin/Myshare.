@@ -11,6 +11,21 @@
     <string name="send_not_built">Sending is not built yet.</string>
     <string name="receive_not_built">Receiving is not built yet.</string>
     <string name="coming_soon">Coming soon</string>
+        <string name="receive_title">Receive files</string>
+    <string name="receive_name">This device: %1$s</string>
+    <string name="receive_waiting">Waiting for a sender nearby…</string>
+    <string name="receive_failed">Could not start receiving. Check that Wi-Fi is on.</string>
+    <string name="receive_incoming">Connection test from %1$s</string>
+    <string name="receive_hint">Both phones must be on the same Wi-Fi network, or one phone can share its hotspot and the other joins it.</string>
+    <string name="receive_note">This is a connection test only. No files are received yet, and the test message is not encrypted.</string>
+    <string name="nearby_find">Find nearby devices</string>
+    <string name="nearby_stop">Stop searching</string>
+    <string name="nearby_searching">Searching…</string>
+    <string name="nearby_none">No devices found yet. Open Receive on the other phone.</string>
+    <string name="nearby_tap">Tap a device to test the connection.</string>
+    <string name="nearby_connected">Reached %1$s. The connection works.</string>
+    <string name="nearby_failed">Could not connect. Check that both phones are on the same network.</string>
+    <string name="nearby_search_failed">Could not search. Check that Wi-Fi is on.</string>
 </resources>
     <string name="send_title">Send files</string>
     <string name="send_choose">Choose files</string>
