@@ -142,7 +142,7 @@ fun SendScreen(onBack: () -> Unit) {
                 }
             }
         }
-
+        NearbyDevicesSection()
         Text(
             text = stringResource(R.string.send_note),
             color = MutedColor,
