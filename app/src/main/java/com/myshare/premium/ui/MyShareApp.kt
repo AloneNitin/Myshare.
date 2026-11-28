@@ -1,5 +1,6 @@
 package com.myshare.premium.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,9 @@ private val tabs = listOf(
 @Composable
 fun MyShareApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showSend by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = showSend) { showSend = false }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -66,7 +70,10 @@ fun MyShareApp() {
                 tabs.forEachIndexed { index, item ->
                     NavigationBarItem(
                         selected = tab == index,
-                        onClick = { tab = index },
+                        onClick = {
+                            tab = index
+                            showSend = false
+                        },
                         icon = { Icon(item.icon, contentDescription = null) },
                         label = { Text(stringResource(item.label)) },
                         colors = NavigationBarItemDefaults.colors(
@@ -87,7 +94,11 @@ fun MyShareApp() {
                 .fillMaxSize()
         ) {
             when (tab) {
-                0 -> HomeScreen()
+                0 -> if (showSend) {
+                    SendScreen(onBack = { showSend = false })
+                } else {
+                    HomeScreen(onSend = { showSend = true })
+                }
                 1 -> ComingSoonScreen(R.string.tab_files)
                 2 -> ComingSoonScreen(R.string.tab_history)
                 else -> ComingSoonScreen(R.string.tab_settings)
@@ -97,9 +108,8 @@ fun MyShareApp() {
 }
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(onSend: () -> Unit) {
     var message by remember { mutableStateOf("") }
-    val sendMsg = stringResource(R.string.send_not_built)
     val receiveMsg = stringResource(R.string.receive_not_built)
 
     Column(
@@ -122,7 +132,7 @@ fun HomeScreen() {
         )
         Row(modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = { message = sendMsg },
+                onClick = onSend,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),
