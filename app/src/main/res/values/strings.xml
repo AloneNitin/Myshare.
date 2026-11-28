@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">MyShare Premium</string>
     <string name="status_foundation">Foundation build. File transfer is not built yet.</string>
+
     <string name="tab_home">Home</string>
     <string name="tab_files">Files</string>
     <string name="tab_history">History</string>
@@ -11,7 +12,16 @@
     <string name="send_not_built">Sending is not built yet.</string>
     <string name="receive_not_built">Receiving is not built yet.</string>
     <string name="coming_soon">Coming soon</string>
-        <string name="receive_title">Receive files</string>
+
+    <string name="send_title">Send files</string>
+    <string name="send_choose">Choose files</string>
+    <string name="send_back">Back</string>
+    <string name="send_clear">Clear</string>
+    <string name="send_empty">No files selected yet.</string>
+    <string name="send_selected">%1$d files selected, total %2$s</string>
+    <string name="send_note">Selecting works. Sending to another phone is not built yet.</string>
+
+    <string name="receive_title">Receive files</string>
     <string name="receive_name">This device: %1$s</string>
     <string name="receive_waiting">Waiting for a sender nearby…</string>
     <string name="receive_failed">Could not start receiving. Check that Wi-Fi is on.</string>
@@ -27,10 +37,3 @@
     <string name="nearby_failed">Could not connect. Check that both phones are on the same network.</string>
     <string name="nearby_search_failed">Could not search. Check that Wi-Fi is on.</string>
 </resources>
-    <string name="send_title">Send files</string>
-    <string name="send_choose">Choose files</string>
-    <string name="send_back">Back</string>
-    <string name="send_clear">Clear</string>
-    <string name="send_empty">No files selected yet.</string>
-    <string name="send_selected">%1$d files selected, total %2$s</string>
-    <string name="send_note">Selecting works. Sending to another phone is not built yet.</string>
