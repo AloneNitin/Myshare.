@@ -1,26 +1,56 @@
 package com.myshare.premium.net
 
+import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.io.PrintWriter
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.EOFException
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 data class NearbyDevice(val name: String, val address: InetAddress, val port: Int)
+
+data class SendItem(val uri: Uri, val name: String, val size: Long)
+
+data class IncomingRequest(
+    val senderName: String,
+    val names: List<String>,
+    val sizes: List<Long>,
+    val decision: CompletableFuture<Boolean>
+)
+
+data class Progress(
+    val fileName: String,
+    val index: Int,
+    val count: Int,
+    val doneBytes: Long,
+    val totalBytes: Long,
+    val bytesPerSec: Long
+)
+
+enum class Outcome { NONE, DONE, REJECTED, FAILED, VERIFY_FAILED, CANCELLED, BUSY }
 
 object NearbyHolder {
     @Volatile
@@ -34,18 +64,30 @@ object NearbyHolder {
 
 class NearbyManager(context: Context) {
 
-    private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val appContext: Context = context.applicationContext
+    private val nsd = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val main = Handler(Looper.getMainLooper())
+    private val lock = Any()
 
     val deviceName: String = clean(Build.MODEL ?: "Android")
 
+    // Receiving state
     var receiving by mutableStateOf(false)
         private set
     var receiveFailed by mutableStateOf(false)
         private set
     var incoming by mutableStateOf<String?>(null)
         private set
+    var incomingRequest by mutableStateOf<IncomingRequest?>(null)
+        private set
+    var receiveProgress by mutableStateOf<Progress?>(null)
+        private set
+    var receiveOutcome by mutableStateOf(Outcome.NONE)
+        private set
+    var receiveSavedCount by mutableStateOf(0)
+        private set
 
+    // Searching and sending state
     val devices = mutableStateListOf<NearbyDevice>()
     var searching by mutableStateOf(false)
         private set
@@ -54,6 +96,14 @@ class NearbyManager(context: Context) {
     var connectedTo by mutableStateOf<String?>(null)
         private set
     var connectFailed by mutableStateOf(false)
+        private set
+    var transferring by mutableStateOf(false)
+        private set
+    var sendTargetName by mutableStateOf<String?>(null)
+        private set
+    var sendProgress by mutableStateOf<Progress?>(null)
+        private set
+    var sendOutcome by mutableStateOf(Outcome.NONE)
         private set
 
     @Volatile
@@ -66,6 +116,13 @@ class NearbyManager(context: Context) {
     private val resolveQueue = ArrayDeque<NsdServiceInfo>()
     private var resolving = false
 
+    @Volatile
+    private var busy = false
+    @Volatile
+    private var cancelled = false
+    @Volatile
+    private var activeSocket: Socket? = null
+
     // ---------- Receiving ----------
 
     fun startReceiving() {
@@ -73,6 +130,8 @@ class NearbyManager(context: Context) {
         receiving = true
         receiveFailed = false
         incoming = null
+        receiveOutcome = Outcome.NONE
+        receiveProgress = null
         thread(name = "myshare-server") {
             var mine: ServerSocket? = null
             try {
@@ -101,6 +160,8 @@ class NearbyManager(context: Context) {
 
     fun stopReceiving() {
         receiving = false
+        incomingRequest?.decision?.complete(false)
+        if (receiveProgress != null) cancelTransfer()
         try {
             server?.close()
         } catch (e: Exception) {
@@ -114,6 +175,18 @@ class NearbyManager(context: Context) {
         }
         registrationListener = null
         ownServiceName = null
+    }
+
+    fun respond(accept: Boolean) {
+        incomingRequest?.decision?.complete(accept)
+    }
+
+    fun cancelTransfer() {
+        cancelled = true
+        try {
+            activeSocket?.close()
+        } catch (e: Exception) {
+        }
     }
 
     private fun registerService(port: Int) {
@@ -143,17 +216,195 @@ class NearbyManager(context: Context) {
     private fun handleClient(client: Socket) {
         try {
             client.use { s ->
-                s.soTimeout = 5000
-                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                val writer = PrintWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8), true)
-                val line = readLimitedLine(reader) ?: return
-                if (line.startsWith(HELLO)) {
-                    writer.println(OK + deviceName)
-                    val peer = clean(line.removePrefix(HELLO))
-                    main.post { incoming = peer }
+                s.soTimeout = 10000
+                val input = DataInputStream(s.getInputStream().buffered())
+                val output = DataOutputStream(s.getOutputStream().buffered())
+                when (input.readUTF()) {
+                    HELLO -> {
+                        val peer = clean(input.readUTF())
+                        output.writeUTF(OK)
+                        output.writeUTF(deviceName)
+                        output.flush()
+                        main.post { incoming = peer }
+                    }
+                    SEND -> receiveFiles(s, input, output)
+                    else -> {}
                 }
             }
         } catch (e: Exception) {
+        }
+    }
+
+    private fun receiveFiles(s: Socket, input: DataInputStream, output: DataOutputStream) {
+        val sender = clean(input.readUTF())
+        val count = input.readInt()
+        if (count < 1 || count > MAX_FILES) return
+        val names = ArrayList<String>()
+        val sizes = ArrayList<Long>()
+        for (i in 0 until count) {
+            names.add(safeName(input.readUTF()))
+            val size = input.readLong()
+            if (size < 0) return
+            sizes.add(size)
+        }
+
+        val gotIt = synchronized(lock) {
+            if (busy) {
+                false
+            } else {
+                busy = true
+                true
+            }
+        }
+        if (!gotIt) {
+            output.writeInt(2)
+            output.flush()
+            return
+        }
+
+        cancelled = false
+        activeSocket = s
+        try {
+            val decision = CompletableFuture<Boolean>()
+            val request = IncomingRequest(sender, names, sizes, decision)
+            main.post {
+                receiveOutcome = Outcome.NONE
+                receiveProgress = null
+                incomingRequest = request
+            }
+            val accepted = try {
+                decision.get(REQUEST_WAIT_SECONDS, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                false
+            }
+            main.post { incomingRequest = null }
+            output.writeInt(if (accepted) 1 else 0)
+            output.flush()
+            if (!accepted) {
+                main.post { receiveOutcome = Outcome.REJECTED }
+                return
+            }
+
+            s.soTimeout = IO_TIMEOUT_MS
+            val total = sizes.sum()
+            var done = 0L
+            var saved = 0
+            var lastUi = 0L
+            val start = System.currentTimeMillis()
+            val buf = ByteArray(BUFFER)
+            try {
+                for (i in 0 until count) {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    val sink = openSink(names[i])
+                    var ok = false
+                    try {
+                        var remaining = sizes[i]
+                        while (remaining > 0) {
+                            val want = minOf(buf.size.toLong(), remaining).toInt()
+                            val n = input.read(buf, 0, want)
+                            if (n < 0) throw EOFException()
+                            sink.stream.write(buf, 0, n)
+                            digest.update(buf, 0, n)
+                            remaining -= n
+                            done += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastUi >= 200) {
+                                lastUi = now
+                                val p = makeProgress(names[i], i, count, done, total, start)
+                                main.post { receiveProgress = p }
+                            }
+                        }
+                        val theirs = ByteArray(32)
+                        input.readFully(theirs)
+                        ok = MessageDigest.isEqual(theirs, digest.digest())
+                    } finally {
+                        try {
+                            sink.finish(ok)
+                        } catch (e: Exception) {
+                        }
+                    }
+                    output.writeBoolean(ok)
+                    output.flush()
+                    if (!ok) {
+                        main.post {
+                            receiveProgress = null
+                            receiveOutcome = Outcome.VERIFY_FAILED
+                        }
+                        return
+                    }
+                    saved++
+                }
+                main.post {
+                    receiveProgress = null
+                    receiveSavedCount = saved
+                    receiveOutcome = Outcome.DONE
+                }
+            } catch (e: Exception) {
+                val result = if (cancelled) Outcome.CANCELLED else Outcome.FAILED
+                main.post {
+                    receiveProgress = null
+                    receiveOutcome = result
+                }
+            }
+        } finally {
+            busy = false
+            activeSocket = null
+        }
+    }
+
+    private class Sink(val stream: OutputStream, val finish: (Boolean) -> Unit)
+
+    private fun openSink(name: String): Sink {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = appContext.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MyShare")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Could not create file")
+            val out = resolver.openOutputStream(uri)
+                ?: throw IOException("Could not open file")
+            return Sink(out) { ok ->
+                try {
+                    out.close()
+                } catch (e: Exception) {
+                }
+                if (ok) {
+                    val finished = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, finished, null, null)
+                } else {
+                    resolver.delete(uri, null, null)
+                }
+            }
+        }
+
+        val dir = File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "MyShare")
+        dir.mkdirs()
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var target = File(dir, name)
+        var n = 1
+        while (target.exists()) {
+            target = File(dir, "$base ($n)$ext")
+            n++
+        }
+        val part = File(dir, target.name + ".part")
+        val out = FileOutputStream(part)
+        return Sink(out) { ok ->
+            try {
+                out.close()
+            } catch (e: Exception) {
+            }
+            if (ok) {
+                if (!part.renameTo(target)) part.delete()
+            } else {
+                part.delete()
+            }
         }
     }
 
@@ -252,12 +503,13 @@ class NearbyManager(context: Context) {
                 Socket().use { s ->
                     s.connect(InetSocketAddress(device.address, device.port), 5000)
                     s.soTimeout = 5000
-                    val writer = PrintWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8), true)
-                    val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                    writer.println(HELLO + deviceName)
-                    val reply = readLimitedLine(reader)
-                    if (reply != null && reply.startsWith(OK)) {
-                        val peer = clean(reply.removePrefix(OK))
+                    val output = DataOutputStream(s.getOutputStream().buffered())
+                    val input = DataInputStream(s.getInputStream().buffered())
+                    output.writeUTF(HELLO)
+                    output.writeUTF(deviceName)
+                    output.flush()
+                    if (input.readUTF() == OK) {
+                        val peer = clean(input.readUTF())
                         main.post { connectedTo = peer }
                     } else {
                         main.post { connectFailed = true }
@@ -269,17 +521,139 @@ class NearbyManager(context: Context) {
         }
     }
 
+    // ---------- Sending ----------
+
+    fun sendFiles(device: NearbyDevice, items: List<SendItem>) {
+        if (items.isEmpty()) return
+        val gotIt = synchronized(lock) {
+            if (busy) {
+                false
+            } else {
+                busy = true
+                true
+            }
+        }
+        if (!gotIt) {
+            sendOutcome = Outcome.BUSY
+            return
+        }
+        cancelled = false
+        sendOutcome = Outcome.NONE
+        sendProgress = null
+        sendTargetName = device.name
+        transferring = true
+
+        thread(name = "myshare-send") {
+            var outcome = Outcome.FAILED
+            try {
+                Socket().use outer@{ s ->
+                    activeSocket = s
+                    s.connect(InetSocketAddress(device.address, device.port), 5000)
+                    s.soTimeout = (REQUEST_WAIT_SECONDS * 1000L + 15000L).toInt()
+                    val output = DataOutputStream(s.getOutputStream().buffered())
+                    val input = DataInputStream(s.getInputStream().buffered())
+                    val resolver = appContext.contentResolver
+
+                    val sizes = items.map { item ->
+                        val len = try {
+                            resolver.openAssetFileDescriptor(item.uri, "r")?.use { it.length } ?: -1L
+                        } catch (e: Exception) {
+                            -1L
+                        }
+                        if (len >= 0) len else item.size
+                    }
+
+                    output.writeUTF(SEND)
+                    output.writeUTF(deviceName)
+                    output.writeInt(items.size)
+                    for (i in items.indices) {
+                        output.writeUTF(items[i].name.take(100))
+                        output.writeLong(sizes[i])
+                    }
+                    output.flush()
+
+                    val reply = input.readInt()
+                    if (reply != 1) {
+                        outcome = if (reply == 2) Outcome.BUSY else Outcome.REJECTED
+                        return@outer
+                    }
+
+                    s.soTimeout = IO_TIMEOUT_MS
+                    val total = sizes.sum()
+                    var done = 0L
+                    var lastUi = 0L
+                    val start = System.currentTimeMillis()
+                    val buf = ByteArray(BUFFER)
+
+                    for (i in items.indices) {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        val stream = resolver.openInputStream(items[i].uri)
+                            ?: throw IOException("Could not open file")
+                        stream.use { src ->
+                            var remaining = sizes[i]
+                            while (remaining > 0) {
+                                val want = minOf(buf.size.toLong(), remaining).toInt()
+                                val n = src.read(buf, 0, want)
+                                if (n < 0) throw EOFException()
+                                output.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                remaining -= n
+                                done += n
+                                val now = System.currentTimeMillis()
+                                if (now - lastUi >= 200) {
+                                    lastUi = now
+                                    val p = makeProgress(items[i].name, i, items.size, done, total, start)
+                                    main.post { sendProgress = p }
+                                }
+                            }
+                        }
+                        output.write(digest.digest())
+                        output.flush()
+                        val verified = input.readBoolean()
+                        if (!verified) {
+                            outcome = Outcome.VERIFY_FAILED
+                            return@outer
+                        }
+                    }
+                    outcome = Outcome.DONE
+                }
+            } catch (e: Exception) {
+                outcome = if (cancelled) Outcome.CANCELLED else Outcome.FAILED
+            } finally {
+                activeSocket = null
+                busy = false
+                val result = outcome
+                main.post {
+                    sendOutcome = result
+                    sendProgress = null
+                    transferring = false
+                }
+            }
+        }
+    }
+
     // ---------- Helpers ----------
 
-    private fun readLimitedLine(reader: BufferedReader): String? {
-        val sb = StringBuilder()
-        while (sb.length < 256) {
-            val c = reader.read()
-            if (c == -1) return if (sb.isEmpty()) null else sb.toString()
-            if (c == '\n'.code) return sb.toString().trimEnd('\r')
-            sb.append(c.toChar())
-        }
-        return null
+    private fun makeProgress(
+        name: String,
+        index: Int,
+        count: Int,
+        done: Long,
+        total: Long,
+        start: Long
+    ): Progress {
+        val elapsed = (System.currentTimeMillis() - start).coerceAtLeast(1L)
+        return Progress(name, index, count, done, total, done * 1000L / elapsed)
+    }
+
+    private fun safeName(raw: String): String {
+        val last = raw.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = last
+            .filter { !it.isISOControl() && it !in ":*?\"<>|" }
+            .trim()
+            .trimStart('.')
+            .take(128)
+        return if (cleaned.isEmpty()) "file" else cleaned
     }
 
     private fun clean(text: String): String =
@@ -287,7 +661,12 @@ class NearbyManager(context: Context) {
 
     companion object {
         const val SERVICE_TYPE = "_myshare._tcp."
-        const val HELLO = "MYSHARE_HELLO "
-        const val OK = "MYSHARE_OK "
+        const val HELLO = "MYSHARE_HELLO"
+        const val OK = "MYSHARE_OK"
+        const val SEND = "MYSHARE_SEND"
+        const val MAX_FILES = 500
+        const val BUFFER = 64 * 1024
+        const val IO_TIMEOUT_MS = 30000
+        const val REQUEST_WAIT_SECONDS = 60L
     }
 }
