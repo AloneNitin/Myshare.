@@ -1,16 +1,23 @@
 package com.myshare.premium.ui
 
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,22 +27,88 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myshare.premium.R
 import com.myshare.premium.net.NearbyHolder
+import com.myshare.premium.net.Outcome
+import com.myshare.premium.net.Progress
+import com.myshare.premium.net.SendItem
 import com.myshare.premium.ui.theme.CardColor
 import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
 import com.myshare.premium.ui.theme.VioletColor
 
+private fun commonOutcome(outcome: Outcome): Int? = when (outcome) {
+    Outcome.REJECTED -> R.string.outcome_rejected
+    Outcome.FAILED -> R.string.outcome_failed
+    Outcome.VERIFY_FAILED -> R.string.outcome_verify
+    Outcome.CANCELLED -> R.string.outcome_cancelled
+    Outcome.BUSY -> R.string.outcome_busy
+    else -> null
+}
+
 @Composable
-fun NearbyDevicesSection() {
+fun ProgressBlock(progress: Progress, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val fraction = if (progress.totalBytes > 0) {
+        (progress.doneBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val secondsLeft = if (progress.bytesPerSec > 0) {
+        ((progress.totalBytes - progress.doneBytes) / progress.bytesPerSec)
+            .coerceIn(0L, 86400L).toInt()
+    } else {
+        0
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(
+            text = stringResource(
+                R.string.transfer_progress,
+                progress.fileName,
+                progress.index + 1,
+                progress.count
+            ),
+            color = Color.White,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            color = CyanColor
+        )
+        Text(
+            text = stringResource(
+                R.string.transfer_stats,
+                Formatter.formatFileSize(context, progress.doneBytes),
+                Formatter.formatFileSize(context, progress.totalBytes),
+                Formatter.formatFileSize(context, progress.bytesPerSec),
+                secondsLeft
+            ),
+            color = MutedColor,
+            fontSize = 13.sp
+        )
+        TextButton(onClick = onCancel) {
+            Text(stringResource(R.string.transfer_cancel), color = MutedColor)
+        }
+    }
+}
+
+@Composable
+fun NearbyDevicesSection(files: List<PickedFile>) {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
+    val items = files.map { SendItem(it.uri, it.name, it.size) }
 
     DisposableEffect(Unit) {
-        onDispose { manager.stopSearching() }
+        onDispose {
+            manager.stopSearching()
+            if (manager.transferring) manager.cancelTransfer()
+        }
     }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -55,6 +128,13 @@ fun NearbyDevicesSection() {
                 )
             )
         }
+
+        Text(
+            stringResource(R.string.send_hint),
+            color = MutedColor,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 8.dp)
+        )
 
         if (manager.searchFailed) {
             Text(
@@ -79,7 +159,13 @@ fun NearbyDevicesSection() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
-                    .clickable { manager.testConnection(device) },
+                    .clickable(enabled = !manager.transferring) {
+                        if (items.isEmpty()) {
+                            manager.testConnection(device)
+                        } else {
+                            manager.sendFiles(device, items)
+                        }
+                    },
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = CardColor)
             ) {
@@ -91,6 +177,35 @@ fun NearbyDevicesSection() {
                         fontSize = 12.sp
                     )
                 }
+            }
+        }
+
+        if (manager.transferring) {
+            Text(
+                stringResource(R.string.send_sending_to, manager.sendTargetName ?: ""),
+                color = CyanColor,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+        manager.sendProgress?.let { progress ->
+            ProgressBlock(progress) { manager.cancelTransfer() }
+        }
+        if (manager.sendOutcome == Outcome.DONE) {
+            Text(
+                stringResource(R.string.send_done, manager.sendTargetName ?: ""),
+                color = CyanColor,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        } else {
+            commonOutcome(manager.sendOutcome)?.let { res ->
+                Text(
+                    stringResource(res),
+                    color = MutedColor,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
             }
         }
 
@@ -127,6 +242,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
+            .verticalScroll(rememberScrollState())
     ) {
         TextButton(onClick = onBack) {
             Text(stringResource(R.string.send_back), color = CyanColor)
@@ -158,6 +274,89 @@ fun ReceiveScreen(onBack: () -> Unit) {
                 modifier = Modifier.padding(top = 12.dp)
             )
         }
+
+        manager.incomingRequest?.let { request ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.receive_request,
+                            request.senderName,
+                            request.names.size,
+                            Formatter.formatFileSize(context, request.sizes.sum())
+                        ),
+                        color = Color.White,
+                        fontSize = 15.sp
+                    )
+                    request.names.take(5).forEach { name ->
+                        Text(
+                            text = name,
+                            color = MutedColor,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    if (request.names.size > 5) {
+                        Text(
+                            text = stringResource(R.string.receive_more, request.names.size - 5),
+                            color = MutedColor,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = { manager.respond(true) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
+                        ) {
+                            Text(stringResource(R.string.receive_accept))
+                        }
+                        OutlinedButton(
+                            onClick = { manager.respond(false) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.receive_decline), color = Color.White)
+                        }
+                    }
+                }
+            }
+        }
+
+        manager.receiveProgress?.let { progress ->
+            ProgressBlock(progress) { manager.cancelTransfer() }
+        }
+        if (manager.receiveOutcome == Outcome.DONE) {
+            Text(
+                text = stringResource(R.string.receive_done, manager.receiveSavedCount),
+                color = CyanColor,
+                fontSize = 15.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        } else {
+            commonOutcome(manager.receiveOutcome)?.let { res ->
+                Text(
+                    text = stringResource(res),
+                    color = MutedColor,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
+        }
+
         Text(
             text = stringResource(R.string.receive_hint),
             color = MutedColor,
