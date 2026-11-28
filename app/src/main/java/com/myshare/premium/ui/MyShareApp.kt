@@ -31,8 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +45,10 @@ import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
 import com.myshare.premium.ui.theme.VioletColor
 
+private const val SCREEN_HOME = 0
+private const val SCREEN_SEND = 1
+private const val SCREEN_RECEIVE = 2
+
 private data class TabItem(val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
@@ -59,9 +61,9 @@ private val tabs = listOf(
 @Composable
 fun MyShareApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var showSend by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableIntStateOf(SCREEN_HOME) }
 
-    BackHandler(enabled = showSend) { showSend = false }
+    BackHandler(enabled = screen != SCREEN_HOME) { screen = SCREEN_HOME }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -72,7 +74,7 @@ fun MyShareApp() {
                         selected = tab == index,
                         onClick = {
                             tab = index
-                            showSend = false
+                            screen = SCREEN_HOME
                         },
                         icon = { Icon(item.icon, contentDescription = null) },
                         label = { Text(stringResource(item.label)) },
@@ -94,10 +96,13 @@ fun MyShareApp() {
                 .fillMaxSize()
         ) {
             when (tab) {
-                0 -> if (showSend) {
-                    SendScreen(onBack = { showSend = false })
-                } else {
-                    HomeScreen(onSend = { showSend = true })
+                0 -> when (screen) {
+                    SCREEN_SEND -> SendScreen(onBack = { screen = SCREEN_HOME })
+                    SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
+                    else -> HomeScreen(
+                        onSend = { screen = SCREEN_SEND },
+                        onReceive = { screen = SCREEN_RECEIVE }
+                    )
                 }
                 1 -> ComingSoonScreen(R.string.tab_files)
                 2 -> ComingSoonScreen(R.string.tab_history)
@@ -108,10 +113,7 @@ fun MyShareApp() {
 }
 
 @Composable
-fun HomeScreen(onSend: () -> Unit) {
-    var message by remember { mutableStateOf("") }
-    val receiveMsg = stringResource(R.string.receive_not_built)
-
+fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,7 +147,7 @@ fun HomeScreen(onSend: () -> Unit) {
             }
             Spacer(Modifier.width(16.dp))
             Button(
-                onClick = { message = receiveMsg },
+                onClick = onReceive,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),
@@ -157,12 +159,6 @@ fun HomeScreen(onSend: () -> Unit) {
                 Text(stringResource(R.string.home_receive))
             }
         }
-        Text(
-            text = message,
-            color = MutedColor,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 24.dp)
-        )
     }
 }
 
