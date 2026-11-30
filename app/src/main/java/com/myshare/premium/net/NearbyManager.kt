@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.myshare.premium.data.HistoryEntry
+import com.myshare.premium.data.HistoryStore
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -122,6 +124,35 @@ class NearbyManager(context: Context) {
     private var cancelled = false
     @Volatile
     private var activeSocket: Socket? = null
+
+    // ---------- History ----------
+
+    private fun record(
+        direction: String,
+        peer: String,
+        names: List<String>,
+        total: Long,
+        outcome: Outcome,
+        startedAt: Long
+    ) {
+        try {
+            val now = System.currentTimeMillis()
+            HistoryStore.add(
+                appContext,
+                HistoryEntry(
+                    time = now,
+                    direction = direction,
+                    peer = peer,
+                    firstName = names.firstOrNull() ?: "file",
+                    count = names.size,
+                    totalBytes = total,
+                    status = outcome.name,
+                    durationMs = if (startedAt > 0L) now - startedAt else 0L
+                )
+            )
+        } catch (e: Exception) {
+        }
+    }
 
     // ---------- Receiving ----------
 
@@ -282,6 +313,7 @@ class NearbyManager(context: Context) {
             output.flush()
             if (!accepted) {
                 main.post { receiveOutcome = Outcome.REJECTED }
+                record("received", sender, names, sizes.sum(), Outcome.REJECTED, 0L)
                 return
             }
 
@@ -330,6 +362,7 @@ class NearbyManager(context: Context) {
                             receiveProgress = null
                             receiveOutcome = Outcome.VERIFY_FAILED
                         }
+                        record("received", sender, names, total, Outcome.VERIFY_FAILED, start)
                         return
                     }
                     saved++
@@ -339,12 +372,14 @@ class NearbyManager(context: Context) {
                     receiveSavedCount = saved
                     receiveOutcome = Outcome.DONE
                 }
+                record("received", sender, names, total, Outcome.DONE, start)
             } catch (e: Exception) {
                 val result = if (cancelled) Outcome.CANCELLED else Outcome.FAILED
                 main.post {
                     receiveProgress = null
                     receiveOutcome = result
                 }
+                record("received", sender, names, total, result, start)
             }
         } finally {
             busy = false
@@ -544,6 +579,7 @@ class NearbyManager(context: Context) {
         transferring = true
 
         thread(name = "myshare-send") {
+            val startedAt = System.currentTimeMillis()
             var outcome = Outcome.FAILED
             try {
                 Socket().use outer@{ s ->
@@ -623,6 +659,14 @@ class NearbyManager(context: Context) {
                 activeSocket = null
                 busy = false
                 val result = outcome
+                record(
+                    "sent",
+                    device.name,
+                    items.map { it.name },
+                    items.sumOf { it.size },
+                    result,
+                    startedAt
+                )
                 main.post {
                     sendOutcome = result
                     sendProgress = null
