@@ -54,4 +54,19 @@
     <string name="outcome_verify">A file did not pass verification and was not saved.</string>
     <string name="outcome_cancelled">Transfer cancelled.</string>
     <string name="outcome_busy">The other phone is busy with another transfer.</string>
+
+    <string name="history_title">History</string>
+    <string name="history_empty">No transfers yet. Sent and received files will appear here.</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_sent_to">Sent to %1$s</string>
+    <string name="history_received_from">Received from %1$s</string>
+    <string name="history_file_more">%1$s and %2$d more</string>
+    <string name="history_status_done">Completed</string>
+    <string name="history_status_failed">Failed</string>
+    <string name="history_status_cancelled">Cancelled</string>
+    <string name="history_status_declined">Declined</string>
+    <string name="history_status_verify">Failed verification</string>
+    <string name="history_status_busy">Device busy</string>
+    <string name="history_size_time">%1$s, %2$d s</string>
+    <string name="history_speed">%1$s/s</string>
 </resources>
