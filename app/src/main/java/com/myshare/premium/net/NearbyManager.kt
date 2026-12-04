@@ -399,8 +399,9 @@ class NearbyManager(context: Context) {
     private fun openSink(name: String): Sink {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = appContext.contentResolver
+            val uniqueName = uniqueMediaStoreName(name)
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueName)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MyShare")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
@@ -460,6 +461,40 @@ class NearbyManager(context: Context) {
                 part.delete()
             }
         }
+    }
+
+    /**
+     * Avoid overwriting or creating confusing duplicate names in Downloads/MyShare.
+     * MediaStore permits multiple rows with the same display name, so choose an
+     * unused name before inserting the destination row.
+     */
+    private fun uniqueMediaStoreName(original: String): String {
+        val safe = safeName(original)
+        val dot = safe.lastIndexOf('.')
+        val base = if (dot > 0) safe.substring(0, dot) else safe
+        val extension = if (dot > 0) safe.substring(dot) else ""
+        val relativePath = Environment.DIRECTORY_DOWNLOADS + "/MyShare"
+        val resolver = appContext.contentResolver
+
+        fun exists(candidate: String): Boolean {
+            val cursor = resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                arrayOf(relativePath, candidate),
+                null
+            )
+            return cursor?.use { it.moveToFirst() } ?: false
+        }
+
+        if (!exists(safe)) return safe
+        var index = 1
+        while (index < Int.MAX_VALUE) {
+            val candidate = "$base ($index)$extension"
+            if (!exists(candidate)) return candidate
+            index++
+        }
+        throw IOException("Could not create a unique destination filename")
     }
 
     // ---------- Searching ----------
