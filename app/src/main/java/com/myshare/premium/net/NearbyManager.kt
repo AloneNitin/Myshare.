@@ -467,6 +467,8 @@ class NearbyManager(context: Context) {
             try {
                 out.close()
             } catch (e: Exception) {
+                part.delete()
+                throw IOException("Could not close destination file", e)
             }
             if (ok) {
                 if (!part.renameTo(target)) {
