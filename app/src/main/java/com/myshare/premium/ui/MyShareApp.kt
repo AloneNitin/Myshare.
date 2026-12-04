@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -29,6 +32,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +47,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.myshare.premium.R
 import com.myshare.premium.net.NearbyHolder
+import com.myshare.premium.data.HistoryStore
 import com.myshare.premium.ui.theme.CardColor
 import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
@@ -178,52 +186,154 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
 private fun SettingsScreen() {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
+    var historyCount by remember { mutableIntStateOf(HistoryStore.load(context).size) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text("Clear transfer history?") },
+            text = { Text("This removes the saved transfer records from this device. Received files will not be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    HistoryStore.clear(context)
+                    historyCount = 0
+                    showClearHistoryDialog = false
+                }) {
+                    Text("Clear history", color = CyanColor)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text("Cancel", color = MutedColor)
+                }
+            }
+        )
+    }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Settings", color = CyanColor, fontSize = 28.sp)
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = CardColor)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("This device", color = MutedColor, fontSize = 13.sp)
-                Text(manager.deviceName, color = Color.White, fontSize = 18.sp)
+                Text("DEVICE", color = MutedColor, fontSize = 12.sp)
+                Text(manager.deviceName, color = Color.White, fontSize = 19.sp)
+                Text(
+                    "This is the name other MyShare devices see on your local network.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
             }
         }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = CardColor)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Transfer requirements", color = Color.White, fontSize = 16.sp)
+                Text("CONNECTION", color = CyanColor, fontSize = 14.sp)
                 Text(
-                    "Both phones currently need to be on the same Wi-Fi network or hotspot. Keep the Receive screen open during a transfer.",
+                    "Both phones must be connected to the same Wi-Fi network, or one phone can create a hotspot for the other to join.",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    "Keep the Receive screen open while waiting for files. Nearby discovery uses Android Network Service Discovery.",
                     color = MutedColor,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 7.dp)
                 )
             }
         }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = CardColor)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Security status", color = Color.White, fontSize = 16.sp)
+                Text("TRANSFER & SECURITY", color = CyanColor, fontSize = 14.sp)
                 Text(
-                    "File integrity is checked with SHA-256. Network encryption and secure QR pairing are not implemented yet. Use a trusted private network only.",
+                    "Every incoming transfer requires your approval. File contents are checked with SHA-256, and incomplete received files are removed.",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    "Important: the current network connection is not encrypted. Send files only over a trusted private Wi-Fi network. PIN/QR pairing, encrypted transport, background transfers, resume, and Wi-Fi Direct are not available yet.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+                Text(
+                    "Current limits: up to 500 files per transfer, 20 GB per file, and 50 GB total per transfer.",
                     color = MutedColor,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 7.dp)
                 )
             }
         }
-        Text("MyShare • Android", color = MutedColor, fontSize = 12.sp)
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("STORAGE", color = CyanColor, fontSize = 14.sp)
+                Text(
+                    "On Android 10 and newer, received files are saved in Downloads/MyShare. On older Android versions, files are saved in the app-specific Downloads/MyShare folder.",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    "If a filename already exists, MyShare creates a numbered copy rather than replacing the existing file.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("HISTORY & DATA", color = CyanColor, fontSize = 14.sp)
+                Text(
+                    "$historyCount saved transfer record(s). Clearing history does not delete files from Downloads.",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                TextButton(
+                    onClick = { showClearHistoryDialog = true },
+                    enabled = historyCount > 0
+                ) {
+                    Text(
+                        "Clear transfer history",
+                        color = if (historyCount > 0) CyanColor else MutedColor
+                    )
+                }
+            }
+        }
+
+        Text("MyShare • Android • Version 0.2", color = MutedColor, fontSize = 12.sp)
     }
 }
