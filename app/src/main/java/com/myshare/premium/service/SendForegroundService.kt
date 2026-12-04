@@ -74,6 +74,7 @@ class SendForegroundService : Service() {
             val device = NearbyDevice(name, InetAddress.getByName(address), port)
             val files = uris.indices.map { i -> SendItem(uris[i], names[i], sizes[i]) }
             NearbyHolder.get(applicationContext).sendFiles(device, files)
+            updateNotification("Sending files to $name…")
             if (!monitoring) {
                 monitoring = true
                 handler.post(monitor)
