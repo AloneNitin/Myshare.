@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.net.InetAddresses
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pDeviceList
@@ -16,7 +15,6 @@ import android.os.Build
 import android.os.Looper
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.content.ContextCompat
 import java.net.InetAddress
 
 /**
@@ -64,7 +62,7 @@ class WifiDirectController(context: Context) {
         } else {
             Manifest.permission.ACCESS_FINE_LOCATION
         }
-        return ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
+        return app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun registerReceiverIfNeeded() {
@@ -213,4 +211,12 @@ class WifiDirectController(context: Context) {
     companion object {
         const val PORT = 8988
     }
+}
+
+object WifiDirectHolder {
+    @Volatile private var instance: WifiDirectController? = null
+    fun get(context: Context): WifiDirectController =
+        instance ?: synchronized(this) {
+            instance ?: WifiDirectController(context.applicationContext).also { instance = it }
+        }
 }
