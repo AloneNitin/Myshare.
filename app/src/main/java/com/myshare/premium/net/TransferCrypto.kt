@@ -59,6 +59,91 @@ internal object TransferCrypto {
         }
     }
 
+
+    fun newSessionSalt(): ByteArray = ByteArray(32).also(random::nextBytes)
+
+    fun pairingProof(secret: ByteArray, data: ByteArray): ByteArray = hmac(secret, data)
+
+    fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean =
+        java.security.MessageDigest.isEqual(a, b)
+
+    fun secureInput(raw: java.io.InputStream, key: ByteArray, prefix: ByteArray): java.io.InputStream =
+        SecureRecordInputStream(raw, key, prefix)
+
+    fun secureOutput(raw: java.io.OutputStream, key: ByteArray, prefix: ByteArray): java.io.OutputStream =
+        SecureRecordOutputStream(raw, key, prefix)
+
+    private class SecureRecordOutputStream(
+        private val raw: java.io.OutputStream,
+        private val key: ByteArray,
+        private val prefix: ByteArray
+    ) : java.io.OutputStream() {
+        private var sequence = 0L
+        override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            if (length == 0) return
+            require(length <= 128 * 1024) { "Encrypted record too large" }
+            check(sequence >= 0L) { "Encryption sequence exhausted" }
+            val aad = ByteBuffer.allocate(8).putLong(sequence).array()
+            val encrypted = encrypt(key, prefix, sequence, aad, buffer.copyOfRange(offset, offset + length))
+            raw.write(ByteBuffer.allocate(4).putInt(encrypted.size).array())
+            raw.write(encrypted)
+            sequence++
+        }
+        override fun flush() = raw.flush()
+        override fun close() = raw.flush()
+    }
+
+    private class SecureRecordInputStream(
+        private val raw: java.io.InputStream,
+        private val key: ByteArray,
+        private val prefix: ByteArray
+    ) : java.io.InputStream() {
+        private var sequence = 0L
+        private var current = ByteArray(0)
+        private var offset = 0
+        override fun read(): Int {
+            val one = ByteArray(1)
+            val n = read(one, 0, 1)
+            return if (n < 0) -1 else one[0].toInt() and 0xff
+        }
+        override fun read(buffer: ByteArray, start: Int, length: Int): Int {
+            if (length == 0) return 0
+            if (offset >= current.size && !loadRecord()) return -1
+            val amount = minOf(length, current.size - offset)
+            current.copyInto(buffer, start, offset, offset + amount)
+            offset += amount
+            return amount
+        }
+        private fun loadRecord(): Boolean {
+            val first = raw.read()
+            if (first < 0) return false
+            val header = ByteArray(4)
+            header[0] = first.toByte()
+            var readCount = 1
+            while (readCount < 4) {
+                val n = raw.read(header, readCount, 4 - readCount)
+                if (n < 0) throw java.io.EOFException("Truncated encrypted record header")
+                readCount += n
+            }
+            val size = ByteBuffer.wrap(header).int
+            require(size in 16..(128 * 1024 + 16)) { "Invalid encrypted record size" }
+            val encrypted = ByteArray(size)
+            readCount = 0
+            while (readCount < size) {
+                val n = raw.read(encrypted, readCount, size - readCount)
+                if (n < 0) throw java.io.EOFException("Truncated encrypted record")
+                readCount += n
+            }
+            val aad = ByteBuffer.allocate(8).putLong(sequence).array()
+            current = decrypt(key, prefix, sequence, aad, encrypted)
+            offset = 0
+            sequence++
+            return true
+        }
+        override fun close() = raw.close()
+    }
+
     fun encrypt(
         key: ByteArray,
         noncePrefix: ByteArray,
