@@ -287,20 +287,47 @@ fun ReceiveScreen(onBack: () -> Unit) {
             fontSize = 16.sp
         )
         Text(
-            text = stringResource(
-                if (manager.receiveFailed) R.string.receive_failed else R.string.receive_waiting
-            ),
-            color = MutedColor,
+            text = when {
+                manager.receiveFailed -> "Receiver failed to start"
+                manager.receiveReady -> "Ready to receive files"
+                manager.receiving -> "Starting receiver… please wait"
+                else -> "Receiving is stopped"
+            },
+            color = if (manager.receiveReady) CyanColor else MutedColor,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 12.dp)
         )
+        manager.receiveError?.let { error ->
+            Text(
+                text = error,
+                color = MutedColor,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
         manager.incoming?.let { peer ->
             Text(
-                text = stringResource(R.string.receive_incoming, peer),
+                text = "Connection check from $peer. This is not a file request. The sender must select files and tap this phone to send them.",
                 color = CyanColor,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 modifier = Modifier.padding(top = 12.dp)
             )
+        }
+        if (!manager.receiving) {
+            Button(
+                onClick = {
+                    val startIntent = Intent(context, ReceiveForegroundService::class.java)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(startIntent)
+                    } else {
+                        context.startService(startIntent)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
+            ) {
+                Text("Start receiving")
+            }
         }
 
         manager.incomingRequest?.let { request ->
@@ -385,17 +412,19 @@ fun ReceiveScreen(onBack: () -> Unit) {
             }
         }
 
-        TextButton(
-            onClick = {
-                context.startService(
-                    Intent(context, ReceiveForegroundService::class.java)
-                        .setAction(ReceiveForegroundService.ACTION_STOP)
-                )
-                onBack()
-            },
-            modifier = Modifier.padding(top = 12.dp)
-        ) {
-            Text("Stop receiving", color = MutedColor)
+        if (manager.receiving) {
+            TextButton(
+                onClick = {
+                    context.startService(
+                        Intent(context, ReceiveForegroundService::class.java)
+                            .setAction(ReceiveForegroundService.ACTION_STOP)
+                    )
+                    onBack()
+                },
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
+                Text("Stop receiving", color = MutedColor)
+            }
         }
 
         Text(
