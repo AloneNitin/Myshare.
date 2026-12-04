@@ -33,6 +33,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -186,6 +187,34 @@ private fun SettingsScreen() {
     val manager = remember { NearbyHolder.get(context) }
     var historyCount by remember { mutableIntStateOf(HistoryStore.load(context).size) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showDeviceNameDialog by remember { mutableStateOf(false) }
+    var editedDeviceName by remember { mutableStateOf(manager.deviceName) }
+
+    if (showDeviceNameDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeviceNameDialog = false },
+            title = { Text("Change device name") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editedDeviceName,
+                        onValueChange = { editedDeviceName = it.take(32) },
+                        label = { Text("Device name") },
+                        singleLine = true
+                    )
+                    Text("Use 1–32 characters. This name is shown to nearby MyShare devices.", color = MutedColor, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (manager.updateDeviceName(editedDeviceName)) showDeviceNameDialog = false
+                }) { Text("Save", color = CyanColor) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeviceNameDialog = false }) { Text("Cancel", color = MutedColor) }
+            }
+        )
+    }
 
     if (showClearHistoryDialog) {
         AlertDialog(
@@ -232,6 +261,12 @@ private fun SettingsScreen() {
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 5.dp)
                 )
+                TextButton(onClick = {
+                    editedDeviceName = manager.deviceName
+                    showDeviceNameDialog = true
+                }) {
+                    Text("Edit device name", color = CyanColor)
+                }
             }
         }
 
