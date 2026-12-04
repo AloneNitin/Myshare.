@@ -362,6 +362,8 @@ class NearbyManager(context: Context) {
     }
 
     private fun receiveFiles(s: Socket, input: DataInputStream, output: DataOutputStream) {
+        val transferId = input.readUTF()
+        if (!transferId.matches(Regex("[a-f0-9]{64}"))) return
         val sender = clean(input.readUTF())
         val count = input.readInt()
         if (count < 1 || count > MAX_FILES) return
@@ -417,24 +419,33 @@ class NearbyManager(context: Context) {
 
             s.soTimeout = IO_TIMEOUT_MS
             val total = sizes.sum()
-            var done = 0L
+            val resumeStore = TransferResumeStore(appContext)
+            val partialFiles = names.indices.map { i ->
+                resumeStore.partial(transferId, i, names[i], sizes[i])
+            }
+            val resumeOffsets = LongArray(count) { i ->
+                resumeStore.validOffset(partialFiles[i], sizes[i])
+            }
+            resumeOffsets.forEach(output::writeLong)
+            output.flush()
+            var done = resumeOffsets.sum()
             var saved = 0
             var lastUi = 0L
             val start = System.currentTimeMillis()
             val buf = ByteArray(BUFFER)
             try {
                 for (i in 0 until count) {
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    val sink = openSink(names[i])
+                    val part = partialFiles[i]
+                    val digest = resumeStore.digestExisting(part)
                     var verified = false
                     var savedOk = false
-                    try {
-                        var remaining = sizes[i]
-                        while (remaining > 0) {
+                    resumeStore.append(part).use { partOut ->
+                        var remaining = sizes[i] - resumeOffsets[i]
+                        while (remaining > 0L) {
                             val want = minOf(buf.size.toLong(), remaining).toInt()
                             val n = input.read(buf, 0, want)
                             if (n < 0) throw EOFException()
-                            sink.stream.write(buf, 0, n)
+                            partOut.write(buf, 0, n)
                             digest.update(buf, 0, n)
                             remaining -= n
                             done += n
@@ -445,14 +456,19 @@ class NearbyManager(context: Context) {
                                 main.post { receiveProgress = p }
                             }
                         }
-                        val theirs = ByteArray(32)
-                        input.readFully(theirs)
-                        verified = MessageDigest.isEqual(theirs, digest.digest())
-                    } finally {
+                        partOut.fd.sync()
+                    }
+                    val theirs = ByteArray(32)
+                    input.readFully(theirs)
+                    verified = MessageDigest.isEqual(theirs, digest.digest()) && part.length() == sizes[i]
+                    if (verified) {
+                        val sink = openSink(names[i])
                         try {
-                            sink.finish(verified)
-                            savedOk = verified
+                            resumeStore.copyTo(part, sink.stream)
+                            sink.finish(true)
+                            savedOk = true
                         } catch (e: Exception) {
+                            try { sink.finish(false) } catch (_: Exception) {}
                             savedOk = false
                         }
                     }
@@ -467,6 +483,7 @@ class NearbyManager(context: Context) {
                         record("received", sender, names, total, result, start)
                         return
                     }
+                    resumeStore.remove(part)
                     saved++
                 }
                 main.post {
@@ -749,6 +766,8 @@ class NearbyManager(context: Context) {
                     val output = secure.second
                     val input = secure.first
                     val resolver = appContext.contentResolver
+                    val transferId = stableTransferId(items)
+                    output.writeUTF(transferId)
 
                     val sizes = items.map { item ->
                         val len = try {
@@ -782,6 +801,10 @@ class NearbyManager(context: Context) {
                         outcome = if (reply == 2) Outcome.BUSY else Outcome.REJECTED
                         return@outer
                     }
+                    val resumeOffsets = LongArray(items.size) { input.readLong() }
+                    if (resumeOffsets.indices.any { resumeOffsets[it] < 0L || resumeOffsets[it] > sizes[it] }) {
+                        throw IOException("Receiver returned an invalid resume position")
+                    }
 
                     s.soTimeout = IO_TIMEOUT_MS
                     val total = sizes.sum()
@@ -795,7 +818,16 @@ class NearbyManager(context: Context) {
                         val stream = resolver.openInputStream(items[i].uri)
                             ?: throw IOException("Could not open file")
                         stream.use { src ->
-                            var remaining = sizes[i]
+                            var prefixRemaining = resumeOffsets[i]
+                            while (prefixRemaining > 0L) {
+                                val want = minOf(buf.size.toLong(), prefixRemaining).toInt()
+                                val n = src.read(buf, 0, want)
+                                if (n < 0) throw EOFException("Source changed before resume position")
+                                digest.update(buf, 0, n)
+                                prefixRemaining -= n
+                            }
+                            done += resumeOffsets[i]
+                            var remaining = sizes[i] - resumeOffsets[i]
                             while (remaining > 0) {
                                 val want = minOf(buf.size.toLong(), remaining).toInt()
                                 val n = src.read(buf, 0, want)
@@ -849,6 +881,12 @@ class NearbyManager(context: Context) {
     }
 
     // ---------- Helpers ----------
+
+    private fun stableTransferId(items: List<SendItem>): String {
+        val identity = items.joinToString("\n") { "${it.uri}| ${it.name}| ${it.size}" }
+        return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     private fun makeProgress(
         name: String,
