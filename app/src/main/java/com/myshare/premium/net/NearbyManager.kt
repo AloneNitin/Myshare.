@@ -355,18 +355,41 @@ class NearbyManager(context: Context) {
     }
 
     private fun acceptSecureSession(rawInput: DataInputStream, rawOutput: DataOutputStream): Pair<DataInputStream, DataOutputStream>? {
-        val secret = pairingSecret() ?: run { rawOutput.writeBoolean(false); rawOutput.flush(); return null }
-        if (rawInput.readUTF() != SECURE_MAGIC) { rawOutput.writeBoolean(false); rawOutput.flush(); return null }
-        val salt = ByteArray(32); rawInput.readFully(salt)
-        val suppliedProof = ByteArray(32); rawInput.readFully(suppliedProof)
+        val secret = pairingSecret() ?: run {
+            main.post { receiveError = "Transfer blocked: secure pairing is not configured on this phone." }
+            rawOutput.writeBoolean(false)
+            rawOutput.flush()
+            return null
+        }
+        if (rawInput.readUTF() != SECURE_MAGIC) {
+            main.post { receiveError = "Transfer blocked: the sender is using an incompatible transfer protocol." }
+            rawOutput.writeBoolean(false)
+            rawOutput.flush()
+            secret.fill(0)
+            return null
+        }
+        val salt = ByteArray(32)
+        rawInput.readFully(salt)
+        val suppliedProof = ByteArray(32)
+        rawInput.readFully(suppliedProof)
         val expected = TransferCrypto.pairingProof(secret, salt + "sender".toByteArray())
-        if (!TransferCrypto.constantTimeEquals(suppliedProof, expected)) { rawOutput.writeBoolean(false); rawOutput.flush(); secret.fill(0); return null }
+        if (!TransferCrypto.constantTimeEquals(suppliedProof, expected)) {
+            main.post { receiveError = "Transfer blocked: the pairing codes on the two phones do not match." }
+            rawOutput.writeBoolean(false)
+            rawOutput.flush()
+            secret.fill(0)
+            return null
+        }
         rawOutput.writeBoolean(true)
         rawOutput.write(TransferCrypto.pairingProof(secret, salt + "receiver".toByteArray()))
         rawOutput.flush()
         val keys = TransferCrypto.deriveSessionKeys(secret, salt, SECURE_MAGIC.toByteArray(), false)
         secret.fill(0)
-        return Pair(DataInputStream(TransferCrypto.secureInput(rawInput, keys.receiveKey, keys.receiveNoncePrefix)), DataOutputStream(TransferCrypto.secureOutput(rawOutput, keys.sendKey, keys.sendNoncePrefix)))
+        main.post { receiveError = null }
+        return Pair(
+            DataInputStream(TransferCrypto.secureInput(rawInput, keys.receiveKey, keys.receiveNoncePrefix)),
+            DataOutputStream(TransferCrypto.secureOutput(rawOutput, keys.sendKey, keys.sendNoncePrefix))
+        )
     }
 
     private fun beginSecureSession(rawInput: DataInputStream, rawOutput: DataOutputStream): Pair<DataInputStream, DataOutputStream> {
