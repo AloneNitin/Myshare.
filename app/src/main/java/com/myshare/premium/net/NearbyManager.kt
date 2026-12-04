@@ -29,6 +29,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -70,6 +71,8 @@ class NearbyManager(context: Context) {
     private val nsd = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
+    // Bound concurrent inbound client handlers to avoid unbounded thread creation.
+    private val clientSlots = Semaphore(MAX_CLIENT_HANDLERS)
 
     val deviceName: String = clean(Build.MODEL ?: "Android")
 
@@ -176,7 +179,20 @@ class NearbyManager(context: Context) {
                 registerService(ss.localPort)
                 while (!ss.isClosed) {
                     val client = ss.accept()
-                    thread(name = "myshare-client") { handleClient(client) }
+                    if (!clientSlots.tryAcquire()) {
+                        try {
+                            client.close()
+                        } catch (_: Exception) {
+                        }
+                        continue
+                    }
+                    thread(name = "myshare-client") {
+                        try {
+                            handleClient(client)
+                        } finally {
+                            clientSlots.release()
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 if (receiving && server === mine) {
@@ -780,6 +796,7 @@ class NearbyManager(context: Context) {
         const val OK = "MYSHARE_OK"
         const val SEND = "MYSHARE_SEND"
         const val MAX_FILES = 500
+        const val MAX_CLIENT_HANDLERS = 4
         const val MAX_FILE_BYTES = 20L * 1024L * 1024L * 1024L
         const val MAX_TOTAL_BYTES = 50L * 1024L * 1024L * 1024L
         const val BUFFER = 64 * 1024
