@@ -111,7 +111,6 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
     DisposableEffect(Unit) {
         onDispose {
             manager.stopSearching()
-            if (manager.transferring) manager.cancelTransfer()
         }
     }
 
