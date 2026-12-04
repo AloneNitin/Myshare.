@@ -1,0 +1,69 @@
+package com.myshare.premium.net
+
+import android.content.Context
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+
+/**
+ * Private staging area for interrupted inbound transfers.
+ * A partial file is identified by the stable transfer ID and file metadata.
+ */
+internal class TransferResumeStore(context: Context) {
+    private val directory = File(context.applicationContext.filesDir, "transfer_resume").apply {
+        if (!exists() && !mkdirs()) throw IOException("Could not create resume directory")
+    }
+
+    fun partial(transferId: String, index: Int, name: String, size: Long): File {
+        require(transferId.matches(Regex("[a-f0-9]{64}"))) { "Invalid transfer ID" }
+        require(index in 0..499 && size >= 0L) { "Invalid resume metadata" }
+        val identity = "$transferId|$index|$name|$size".toByteArray(Charsets.UTF_8)
+        val key = MessageDigest.getInstance("SHA-256").digest(identity)
+            .joinToString("") { "%02x".format(it) }
+        return File(directory, "$key.part")
+    }
+
+    fun validOffset(file: File, expectedSize: Long): Long {
+        if (!file.exists()) return 0L
+        val length = file.length()
+        if (length < 0L || length > expectedSize) {
+            file.delete()
+            return 0L
+        }
+        return length
+    }
+
+    fun append(file: File): FileOutputStream = FileOutputStream(file, true)
+
+    fun digestExisting(file: File): MessageDigest {
+        val digest = MessageDigest.getInstance("SHA-256")
+        if (file.exists()) {
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+        }
+        return digest
+    }
+
+    fun copyTo(file: File, output: java.io.OutputStream) {
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                output.write(buffer, 0, n)
+            }
+        }
+    }
+
+    fun remove(file: File) {
+        if (file.exists()) file.delete()
+    }
+}
