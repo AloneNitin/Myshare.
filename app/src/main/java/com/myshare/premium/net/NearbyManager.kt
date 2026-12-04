@@ -272,10 +272,13 @@ class NearbyManager(context: Context) {
         if (count < 1 || count > MAX_FILES) return
         val names = ArrayList<String>()
         val sizes = ArrayList<Long>()
+        var declaredTotal = 0L
         for (i in 0 until count) {
             names.add(safeName(input.readUTF()))
             val size = input.readLong()
-            if (size < 0) return
+            if (size < 0L || size > MAX_FILE_BYTES) return
+            if (declaredTotal > MAX_TOTAL_BYTES - size) return
+            declaredTotal += size
             sizes.add(size)
         }
 
@@ -576,6 +579,10 @@ class NearbyManager(context: Context) {
 
     fun sendFiles(device: NearbyDevice, items: List<SendItem>) {
         if (items.isEmpty()) return
+        if (items.size > MAX_FILES) {
+            sendOutcome = Outcome.FAILED
+            return
+        }
         val gotIt = synchronized(lock) {
             if (busy) {
                 false
@@ -612,14 +619,24 @@ class NearbyManager(context: Context) {
                         } catch (e: Exception) {
                             -1L
                         }
-                        if (len >= 0) len else item.size
+                        if (len >= 0L) len else item.size
+                    }
+                    var totalSize = 0L
+                    for (size in sizes) {
+                        if (size < 0L || size > MAX_FILE_BYTES) {
+                            throw IOException("File size is unavailable or exceeds the transfer limit")
+                        }
+                        if (totalSize > MAX_TOTAL_BYTES - size) {
+                            throw IOException("The selected files exceed the transfer limit")
+                        }
+                        totalSize += size
                     }
 
                     output.writeUTF(SEND)
                     output.writeUTF(deviceName)
                     output.writeInt(items.size)
                     for (i in items.indices) {
-                        output.writeUTF(items[i].name.take(100))
+                        output.writeUTF(safeName(items[i].name).take(100))
                         output.writeLong(sizes[i])
                     }
                     output.flush()
@@ -657,6 +674,9 @@ class NearbyManager(context: Context) {
                                     val p = makeProgress(items[i].name, i, items.size, done, total, start)
                                     main.post { sendProgress = p }
                                 }
+                            }
+                            if (src.read() != -1) {
+                                throw IOException("The selected file changed while it was being sent")
                             }
                         }
                         output.write(digest.digest())
@@ -725,6 +745,8 @@ class NearbyManager(context: Context) {
         const val OK = "MYSHARE_OK"
         const val SEND = "MYSHARE_SEND"
         const val MAX_FILES = 500
+        const val MAX_FILE_BYTES = 20L * 1024L * 1024L * 1024L
+        const val MAX_TOTAL_BYTES = 50L * 1024L * 1024L * 1024L
         const val BUFFER = 64 * 1024
         const val IO_TIMEOUT_MS = 30000
         const val REQUEST_WAIT_SECONDS = 60L
