@@ -743,6 +743,8 @@ class NearbyManager(context: Context) {
                     s.soTimeout = (REQUEST_WAIT_SECONDS * 1000L + 15000L).toInt()
                     val rawOutput = DataOutputStream(s.getOutputStream())
                     val rawInput = DataInputStream(s.getInputStream())
+                    rawOutput.writeUTF(SEND)
+                    rawOutput.flush()
                     val secure = beginSecureSession(rawInput, rawOutput)
                     val output = secure.second
                     val input = secure.first
@@ -767,7 +769,6 @@ class NearbyManager(context: Context) {
                         totalSize += size
                     }
 
-                    output.writeUTF(SEND)
                     output.writeUTF(deviceName)
                     output.writeInt(items.size)
                     for (i in items.indices) {
