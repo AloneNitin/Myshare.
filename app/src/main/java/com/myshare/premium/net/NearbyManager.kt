@@ -216,7 +216,7 @@ class NearbyManager(context: Context) {
         thread(name = "myshare-server") {
             var mine: ServerSocket? = null
             try {
-                val ss = ServerSocket(0)
+                val ss = ServerSocket(WifiDirectController.PORT)
                 mine = ss
                 if (!receiving) {
                     ss.close()
