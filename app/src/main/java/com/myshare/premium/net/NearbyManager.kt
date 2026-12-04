@@ -328,7 +328,8 @@ class NearbyManager(context: Context) {
                 for (i in 0 until count) {
                     val digest = MessageDigest.getInstance("SHA-256")
                     val sink = openSink(names[i])
-                    var ok = false
+                    var verified = false
+                    var savedOk = false
                     try {
                         var remaining = sizes[i]
                         while (remaining > 0) {
@@ -348,21 +349,24 @@ class NearbyManager(context: Context) {
                         }
                         val theirs = ByteArray(32)
                         input.readFully(theirs)
-                        ok = MessageDigest.isEqual(theirs, digest.digest())
+                        verified = MessageDigest.isEqual(theirs, digest.digest())
                     } finally {
                         try {
-                            sink.finish(ok)
+                            sink.finish(verified)
+                            savedOk = verified
                         } catch (e: Exception) {
+                            savedOk = false
                         }
                     }
-                    output.writeBoolean(ok)
+                    output.writeBoolean(savedOk)
                     output.flush()
-                    if (!ok) {
+                    if (!savedOk) {
+                        val result = if (verified) Outcome.FAILED else Outcome.VERIFY_FAILED
                         main.post {
                             receiveProgress = null
-                            receiveOutcome = Outcome.VERIFY_FAILED
+                            receiveOutcome = result
                         }
-                        record("received", sender, names, total, Outcome.VERIFY_FAILED, start)
+                        record("received", sender, names, total, result, start)
                         return
                     }
                     saved++
@@ -400,17 +404,26 @@ class NearbyManager(context: Context) {
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw IOException("Could not create file")
             val out = resolver.openOutputStream(uri)
-                ?: throw IOException("Could not open file")
+            if (out == null) {
+                resolver.delete(uri, null, null)
+                throw IOException("Could not open destination file")
+            }
             return Sink(out) { ok ->
                 try {
                     out.close()
                 } catch (e: Exception) {
+                    resolver.delete(uri, null, null)
+                    throw IOException("Could not close destination file", e)
                 }
                 if (ok) {
                     val finished = ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
                     }
-                    resolver.update(uri, finished, null, null)
+                    val updated = resolver.update(uri, finished, null, null)
+                    if (updated <= 0) {
+                        resolver.delete(uri, null, null)
+                        throw IOException("Could not finalize destination file")
+                    }
                 } else {
                     resolver.delete(uri, null, null)
                 }
@@ -436,7 +449,10 @@ class NearbyManager(context: Context) {
             } catch (e: Exception) {
             }
             if (ok) {
-                if (!part.renameTo(target)) part.delete()
+                if (!part.renameTo(target)) {
+                    part.delete()
+                    throw IOException("Could not finalize destination file")
+                }
             } else {
                 part.delete()
             }
