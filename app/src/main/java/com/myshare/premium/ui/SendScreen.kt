@@ -1,6 +1,7 @@
 package com.myshare.premium.ui
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.text.format.Formatter
@@ -62,7 +63,16 @@ fun SendScreen(onBack: () -> Unit) {
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        val added = uris.map { queryFile(context, it) }
+        val added = uris.map { uri ->
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+            }
+            queryFile(context, uri)
+        }
         files = (files + added).distinctBy { it.uri }
     }
 
