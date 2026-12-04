@@ -2,7 +2,6 @@ package com.myshare.premium.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -35,19 +36,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.remember
 import com.myshare.premium.R
+import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.ui.theme.CardColor
 import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
 import com.myshare.premium.ui.theme.VioletColor
 
 private const val SCREEN_HOME = 0
-private const val SCREEN_SEND = 1
-private const val SCREEN_RECEIVE = 2
+private const val SCREEN_RECEIVE = 1
 
 private data class TabItem(val label: Int, val icon: ImageVector)
 
@@ -63,7 +67,7 @@ fun MyShareApp() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var screen by rememberSaveable { mutableIntStateOf(SCREEN_HOME) }
 
-    BackHandler(enabled = screen != SCREEN_HOME) { screen = SCREEN_HOME }
+    BackHandler(enabled = screen == SCREEN_RECEIVE) { screen = SCREEN_HOME }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -90,23 +94,18 @@ fun MyShareApp() {
             }
         }
     ) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.padding(padding).fillMaxSize()
         ) {
-            when (tab) {
-                0 -> when (screen) {
-                    SCREEN_SEND -> SendScreen(onBack = { screen = SCREEN_HOME })
-                    SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
-                    else -> HomeScreen(
-                        onSend = { screen = SCREEN_SEND },
-                        onReceive = { screen = SCREEN_RECEIVE }
-                    )
-                }
-                1 -> ComingSoonScreen(R.string.tab_files)
-                2 -> ComingSoonScreen(R.string.tab_history)
-                else -> ComingSoonScreen(R.string.tab_settings)
+            when {
+                screen == SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
+                tab == 0 -> HomeScreen(
+                    onSend = { tab = 1 },
+                    onReceive = { screen = SCREEN_RECEIVE }
+                )
+                tab == 1 -> SendScreen(onBack = { tab = 0 })
+                tab == 2 -> HistoryScreen()
+                else -> SettingsScreen()
             }
         }
     }
@@ -115,11 +114,8 @@ fun MyShareApp() {
 @Composable
 fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
             text = stringResource(R.string.app_name),
@@ -129,58 +125,105 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         Text(
             text = stringResource(R.string.home_tagline),
             color = MutedColor,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 32.dp)
+            fontSize = 14.sp
         )
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onSend,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
-            ) {
-                Icon(Icons.Filled.Send, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.home_send))
-            }
-            Spacer(Modifier.width(16.dp))
-            Button(
-                onClick = onReceive,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
-            ) {
-                Icon(Icons.Filled.Share, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.home_receive))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text("Share files at full quality", color = Color.White, fontSize = 20.sp)
+                Text(
+                    "Send photos, videos, documents and other files directly between nearby Android devices.",
+                    color = MutedColor,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 18.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = onSend,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(stringResource(R.string.home_send))
+                    }
+                    Button(
+                        onClick = onReceive,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(stringResource(R.string.home_receive))
+                    }
+                }
             }
         }
+        Text("How to connect", color = Color.White, fontSize = 18.sp)
+        Text(
+            "1. Connect both phones to the same Wi-Fi network or hotspot.\n2. Open Receive on one phone.\n3. Choose files on the other phone and find the receiver.\n4. The receiver must approve before files are saved.",
+            color = MutedColor,
+            fontSize = 14.sp,
+            lineHeight = 22.sp
+        )
     }
 }
 
 @Composable
-fun ComingSoonScreen(titleRes: Int) {
+private fun SettingsScreen() {
+    val context = LocalContext.current
+    val manager = remember { NearbyHolder.get(context) }
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = stringResource(titleRes),
-            color = CyanColor,
-            fontSize = 26.sp
-        )
-        Text(
-            text = stringResource(R.string.coming_soon),
-            color = MutedColor,
-            fontSize = 16.sp,
-            modifier = Modifier.padding(top = 8.dp)
-        )
+        Text("Settings", color = CyanColor, fontSize = 28.sp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("This device", color = MutedColor, fontSize = 13.sp)
+                Text(manager.deviceName, color = Color.White, fontSize = 18.sp)
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Transfer requirements", color = Color.White, fontSize = 16.sp)
+                Text(
+                    "Both phones currently need to be on the same Wi-Fi network or hotspot. Keep the Receive screen open during a transfer.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Security status", color = Color.White, fontSize = 16.sp)
+                Text(
+                    "File integrity is checked with SHA-256. Network encryption and secure QR pairing are not implemented yet. Use a trusted private network only.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+            }
+        }
+        Text("MyShare • Android", color = MutedColor, fontSize = 12.sp)
     }
 }
