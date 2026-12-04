@@ -126,6 +126,10 @@ class NearbyManager(context: Context) {
     // Receiving state
     var receiving by mutableStateOf(false)
         private set
+    var receiveReady by mutableStateOf(false)
+        private set
+    var receiveError by mutableStateOf<String?>(null)
+        private set
     var receiveFailed by mutableStateOf(false)
         private set
     var incoming by mutableStateOf<String?>(null)
@@ -209,10 +213,14 @@ class NearbyManager(context: Context) {
     fun startReceiving() {
         if (receiving) return
         receiving = true
+        receiveReady = false
+        receiveError = null
         receiveFailed = false
         incoming = null
+        incomingRequest = null
         receiveOutcome = Outcome.NONE
         receiveProgress = null
+        receiveSavedCount = 0
         thread(name = "myshare-server") {
             var mine: ServerSocket? = null
             try {
@@ -245,7 +253,9 @@ class NearbyManager(context: Context) {
                 if (receiving && server === mine) {
                     main.post {
                         receiving = false
+                        receiveReady = false
                         receiveFailed = true
+                        receiveError = e.message?.take(160) ?: "Could not start the receiving service"
                     }
                 }
             }
@@ -254,7 +264,10 @@ class NearbyManager(context: Context) {
 
     fun stopReceiving() {
         receiving = false
+        receiveReady = false
+        receiveError = null
         incomingRequest?.decision?.complete(false)
+        incomingRequest = null
         if (receiveProgress != null) cancelTransfer()
         try {
             server?.close()
@@ -291,12 +304,21 @@ class NearbyManager(context: Context) {
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
                 ownServiceName = serviceInfo.serviceName
+                main.post {
+                    if (receiving) {
+                        receiveReady = true
+                        receiveFailed = false
+                        receiveError = null
+                    }
+                }
             }
 
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                 main.post {
                     receiving = false
+                    receiveReady = false
                     receiveFailed = true
+                    receiveError = "Could not publish this phone on the local network (code $errorCode)"
                 }
             }
 
