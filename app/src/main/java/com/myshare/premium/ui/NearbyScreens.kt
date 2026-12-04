@@ -1,6 +1,8 @@
 package com.myshare.premium.ui
 
 import android.text.format.Formatter
+import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myshare.premium.R
+import com.myshare.premium.service.ReceiveForegroundService
 import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.net.Outcome
 import com.myshare.premium.net.Progress
@@ -234,8 +237,14 @@ fun ReceiveScreen(onBack: () -> Unit) {
     val manager = remember { NearbyHolder.get(context) }
 
     DisposableEffect(Unit) {
-        manager.startReceiving()
-        onDispose { manager.stopReceiving() }
+        val intent = Intent(context, ReceiveForegroundService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+        // The foreground service owns the receive socket and survives this screen.
+        onDispose { }
     }
 
     Column(
@@ -355,6 +364,19 @@ fun ReceiveScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 12.dp)
                 )
             }
+        }
+
+        TextButton(
+            onClick = {
+                context.startService(
+                    Intent(context, ReceiveForegroundService::class.java)
+                        .setAction(ReceiveForegroundService.ACTION_STOP)
+                )
+                onBack()
+            },
+            modifier = Modifier.padding(top = 12.dp)
+        ) {
+            Text("Stop receiving", color = MutedColor)
         }
 
         Text(
