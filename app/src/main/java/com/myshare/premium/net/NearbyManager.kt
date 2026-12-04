@@ -74,7 +74,30 @@ class NearbyManager(context: Context) {
     // Bound concurrent inbound client handlers to avoid unbounded thread creation.
     private val clientSlots = Semaphore(MAX_CLIENT_HANDLERS)
 
-    val deviceName: String = clean(Build.MODEL ?: "Android")
+    private val preferences = appContext.getSharedPreferences("myshare_preferences", Context.MODE_PRIVATE)
+    var deviceName by mutableStateOf(
+        clean(preferences.getString("device_name", null) ?: (Build.MODEL ?: "Android"))
+    )
+        private set
+
+    fun updateDeviceName(rawName: String): Boolean {
+        val next = clean(rawName).trim().take(32)
+        if (next.isBlank()) return false
+        deviceName = next
+        preferences.edit().putString("device_name", next).apply()
+
+        // Refresh the advertised NSD name without interrupting the listening socket.
+        val port = server?.localPort
+        val currentServer = server
+        if (receiving && port != null && currentServer != null && !currentServer.isClosed) {
+            registrationListener?.let { old ->
+                try { nsd.unregisterService(old) } catch (_: Exception) {}
+            }
+            registrationListener = null
+            registerService(port)
+        }
+        return true
+    }
 
     // Receiving state
     var receiving by mutableStateOf(false)
