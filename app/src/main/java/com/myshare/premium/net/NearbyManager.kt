@@ -99,6 +99,30 @@ class NearbyManager(context: Context) {
         return true
     }
 
+    var pairingCode by mutableStateOf(preferences.getString("pairing_code", "") ?: "")
+        private set
+
+    fun generatePairingCode(): String {
+        val code = TransferCrypto.newSecret().joinToString("") { "%02x".format(it) }
+        pairingCode = code
+        preferences.edit().putString("pairing_code", code).apply()
+        return code
+    }
+
+    fun updatePairingCode(raw: String): Boolean {
+        val normalized = raw.filterNot { it.isWhitespace() }.lowercase()
+        if (normalized.length != 64 || normalized.any { it !in "0123456789abcdef" }) return false
+        pairingCode = normalized
+        preferences.edit().putString("pairing_code", normalized).apply()
+        return true
+    }
+
+    private fun pairingSecret(): ByteArray? {
+        val code = pairingCode
+        if (code.length != 64 || code.any { it !in "0123456789abcdef" }) return null
+        return ByteArray(32) { i -> code.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+    }
+
     // Receiving state
     var receiving by mutableStateOf(false)
         private set
@@ -287,8 +311,8 @@ class NearbyManager(context: Context) {
         try {
             client.use { s ->
                 s.soTimeout = 10000
-                val input = DataInputStream(s.getInputStream().buffered())
-                val output = DataOutputStream(s.getOutputStream().buffered())
+                val input = DataInputStream(s.getInputStream())
+                val output = DataOutputStream(s.getOutputStream())
                 when (input.readUTF()) {
                     HELLO -> {
                         val peer = clean(input.readUTF())
@@ -297,12 +321,44 @@ class NearbyManager(context: Context) {
                         output.flush()
                         main.post { incoming = peer }
                     }
-                    SEND -> receiveFiles(s, input, output)
+                    SEND -> {
+                        val secure = acceptSecureSession(input, output) ?: return@use
+                        receiveFiles(s, secure.first, secure.second)
+                    }
                     else -> {}
                 }
             }
         } catch (e: Exception) {
         }
+    }
+
+    private fun acceptSecureSession(rawInput: DataInputStream, rawOutput: DataOutputStream): Pair<DataInputStream, DataOutputStream>? {
+        val secret = pairingSecret() ?: run { rawOutput.writeBoolean(false); rawOutput.flush(); return null }
+        if (rawInput.readUTF() != SECURE_MAGIC) { rawOutput.writeBoolean(false); rawOutput.flush(); return null }
+        val salt = ByteArray(32); rawInput.readFully(salt)
+        val suppliedProof = ByteArray(32); rawInput.readFully(suppliedProof)
+        val expected = TransferCrypto.pairingProof(secret, salt + "sender".toByteArray())
+        if (!TransferCrypto.constantTimeEquals(suppliedProof, expected)) { rawOutput.writeBoolean(false); rawOutput.flush(); secret.fill(0); return null }
+        rawOutput.writeBoolean(true)
+        rawOutput.write(TransferCrypto.pairingProof(secret, salt + "receiver".toByteArray()))
+        rawOutput.flush()
+        val keys = TransferCrypto.deriveSessionKeys(secret, salt, SECURE_MAGIC.toByteArray(), false)
+        secret.fill(0)
+        return Pair(DataInputStream(TransferCrypto.secureInput(rawInput, keys.receiveKey, keys.receiveNoncePrefix)), DataOutputStream(TransferCrypto.secureOutput(rawOutput, keys.sendKey, keys.sendNoncePrefix)))
+    }
+
+    private fun beginSecureSession(rawInput: DataInputStream, rawOutput: DataOutputStream): Pair<DataInputStream, DataOutputStream> {
+        val secret = pairingSecret() ?: throw IOException("Set the same 64-character pairing code on both phones first")
+        val salt = TransferCrypto.newSessionSalt()
+        rawOutput.writeUTF(SECURE_MAGIC); rawOutput.write(salt)
+        rawOutput.write(TransferCrypto.pairingProof(secret, salt + "sender".toByteArray())); rawOutput.flush()
+        if (!rawInput.readBoolean()) throw IOException("Pairing failed: receiver does not have the same code")
+        val receiverProof = ByteArray(32); rawInput.readFully(receiverProof)
+        val expected = TransferCrypto.pairingProof(secret, salt + "receiver".toByteArray())
+        if (!TransferCrypto.constantTimeEquals(receiverProof, expected)) { secret.fill(0); throw IOException("Receiver authentication failed") }
+        val keys = TransferCrypto.deriveSessionKeys(secret, salt, SECURE_MAGIC.toByteArray(), true)
+        secret.fill(0)
+        return Pair(DataInputStream(TransferCrypto.secureInput(rawInput, keys.receiveKey, keys.receiveNoncePrefix)), DataOutputStream(TransferCrypto.secureOutput(rawOutput, keys.sendKey, keys.sendNoncePrefix)))
     }
 
     private fun receiveFiles(s: Socket, input: DataInputStream, output: DataOutputStream) {
@@ -685,8 +741,11 @@ class NearbyManager(context: Context) {
                     activeSocket = s
                     s.connect(InetSocketAddress(device.address, device.port), 5000)
                     s.soTimeout = (REQUEST_WAIT_SECONDS * 1000L + 15000L).toInt()
-                    val output = DataOutputStream(s.getOutputStream().buffered())
-                    val input = DataInputStream(s.getInputStream().buffered())
+                    val rawOutput = DataOutputStream(s.getOutputStream())
+                    val rawInput = DataInputStream(s.getInputStream())
+                    val secure = beginSecureSession(rawInput, rawOutput)
+                    val output = secure.second
+                    val input = secure.first
                     val resolver = appContext.contentResolver
 
                     val sizes = items.map { item ->
@@ -820,6 +879,7 @@ class NearbyManager(context: Context) {
         const val HELLO = "MYSHARE_HELLO"
         const val OK = "MYSHARE_OK"
         const val SEND = "MYSHARE_SEND"
+        const val SECURE_MAGIC = "MYSHARE_SECURE_V1"
         const val MAX_FILES = 500
         const val MAX_CLIENT_HANDLERS = 4
         const val MAX_FILE_BYTES = 20L * 1024L * 1024L * 1024L
