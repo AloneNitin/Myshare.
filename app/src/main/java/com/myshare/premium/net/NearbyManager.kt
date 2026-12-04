@@ -461,6 +461,7 @@ class NearbyManager(context: Context) {
                     val theirs = ByteArray(32)
                     input.readFully(theirs)
                     verified = MessageDigest.isEqual(theirs, digest.digest()) && part.length() == sizes[i]
+                    if (!verified) resumeStore.remove(part)
                     if (verified) {
                         val sink = openSink(names[i])
                         try {
