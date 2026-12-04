@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myshare.premium.R
 import com.myshare.premium.service.ReceiveForegroundService
+import com.myshare.premium.service.SendForegroundService
 import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.net.Outcome
 import com.myshare.premium.net.Progress
@@ -166,7 +167,26 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
                         if (items.isEmpty()) {
                             manager.testConnection(device)
                         } else {
-                            manager.sendFiles(device, items)
+                            val sendIntent = Intent(context, SendForegroundService::class.java).apply {
+                                action = SendForegroundService.ACTION_SEND
+                                putExtra(SendForegroundService.EXTRA_DEVICE_NAME, device.name)
+                                putExtra(SendForegroundService.EXTRA_DEVICE_ADDRESS, device.address.hostAddress)
+                                putExtra(SendForegroundService.EXTRA_DEVICE_PORT, device.port)
+                                putParcelableArrayListExtra(
+                                    SendForegroundService.EXTRA_URIS,
+                                    ArrayList(items.map { it.uri })
+                                )
+                                putStringArrayListExtra(
+                                    SendForegroundService.EXTRA_NAMES,
+                                    ArrayList(items.map { it.name })
+                                )
+                                putExtra(SendForegroundService.EXTRA_SIZES, items.map { it.size }.toLongArray())
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                context.startForegroundService(sendIntent)
+                            } else {
+                                context.startService(sendIntent)
+                            }
                         }
                     },
                 shape = RoundedCornerShape(12.dp),
