@@ -329,7 +329,7 @@ private fun SettingsScreen() {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("TRANSFER & SECURITY", color = CyanColor, fontSize = 14.sp)
                 Text(
-                    "Every incoming transfer requires your approval. File contents are checked with SHA-256, and incomplete received files are removed.",
+                    "Every incoming transfer requires your approval. Files are verified with SHA-256, and interrupted transfers can keep partial data for a later resume.",
                     color = Color.White,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp)
