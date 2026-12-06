@@ -128,7 +128,7 @@ fun HistoryScreen() {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(visibleEntries, key = { "${it.time}-${it.direction}-${it.peer}" }) { entry ->
+                items(visibleEntries) { entry ->
                     HistoryRow(
                         entry = entry,
                         expanded = expandedTime == entry.time,
@@ -194,6 +194,10 @@ private fun HistoryRow(
             if (expanded) {
                 Text(stringResource(R.string.history_detail_files, entry.count),
                     color = Color.White, fontSize = 13.sp)
+                entry.fileNames.forEach { fileName ->
+                    Text("• $fileName", color = MutedColor, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(stringResource(R.string.history_detail_status, entry.status),
                     color = MutedColor, fontSize = 12.sp)
                 TextButton(onClick = onDelete) {
