@@ -75,6 +75,41 @@ class TransferCryptoTest {
     }
 
     @Test
+    fun pairingProofRejectsDifferentSecretsAndContexts() {
+        val secret = ByteArray(32) { (it + 2).toByte() }
+        val wrongSecret = ByteArray(32) { (it + 3).toByte() }
+        val transcript = "session-salt|sender".toByteArray()
+        val proof = TransferCrypto.pairingProof(secret, transcript)
+
+        assertNotEquals(
+            proof.toList(),
+            TransferCrypto.pairingProof(wrongSecret, transcript).toList()
+        )
+        assertNotEquals(
+            proof.toList(),
+            TransferCrypto.pairingProof(secret, "session-salt|receiver".toByteArray()).toList()
+        )
+        assertArrayEquals(proof, TransferCrypto.pairingProof(secret, transcript))
+    }
+
+    @Test
+    fun keyDerivationRejectsShortSessionSalt() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TransferCrypto.deriveSessionKeys(ByteArray(32), ByteArray(15), byteArrayOf(1), true)
+        }
+    }
+
+    @Test
+    fun nonceRejectsInvalidPrefixAndNegativeSequence() {
+        assertThrows(IllegalArgumentException::class.java) {
+            TransferCrypto.nonce(byteArrayOf(1, 2, 3), 0L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TransferCrypto.nonce(byteArrayOf(1, 2, 3, 4), -1L)
+        }
+    }
+
+    @Test
     fun freshSessionSaltsAreDifferent() {
         assertNotEquals(
             TransferCrypto.newSessionSalt().toList(),
