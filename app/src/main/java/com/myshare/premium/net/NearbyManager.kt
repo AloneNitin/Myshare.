@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -262,6 +263,18 @@ class NearbyManager(context: Context) {
     // the first progress update (for example, while approval or resume setup is pending).
     @Volatile
     private var activeReceiveSocket: Socket? = null
+
+    /**
+     * Keep the CPU awake only while bytes are actively being transferred.
+     * A timeout is a final safety net if Android kills the worker unexpectedly.
+     */
+    private fun acquireTransferWakeLock(tag: String): PowerManager.WakeLock {
+        val power = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MyShare:$tag").apply {
+            setReferenceCounted(false)
+            acquire(6L * 60L * 60L * 1000L)
+        }
+    }
 
     // ---------- History ----------
 
@@ -572,6 +585,7 @@ class NearbyManager(context: Context) {
 
         activeSocket = s
         activeReceiveSocket = s
+        var transferWakeLock: PowerManager.WakeLock? = null
         try {
             val decision = CompletableFuture<Boolean>()
             val request = IncomingRequest(sender, names, sizes, decision)
@@ -595,6 +609,7 @@ class NearbyManager(context: Context) {
                 return
             }
 
+            transferWakeLock = acquireTransferWakeLock("receive")
             s.soTimeout = IO_TIMEOUT_MS
             val total = sizes.sum()
             val resumeStore = TransferResumeStore(appContext)
@@ -700,6 +715,10 @@ class NearbyManager(context: Context) {
                 record("received", sender, names, total, result, start)
             }
         } finally {
+            try {
+                if (transferWakeLock?.isHeld == true) transferWakeLock?.release()
+            } catch (_: Exception) {
+            }
             busy = false
             activeSocket = null
             if (activeReceiveSocket === s) activeReceiveSocket = null
@@ -1048,7 +1067,9 @@ class NearbyManager(context: Context) {
             val startedAt = System.currentTimeMillis()
             var outcome = Outcome.FAILED
             var recordedSizes = items.map { it.size }
+            var transferWakeLock: PowerManager.WakeLock? = null
             try {
+                transferWakeLock = acquireTransferWakeLock("send")
                 Socket().use outer@{ s ->
                     activeSocket = s
                     // A cancel tap can arrive after the worker is launched but before
@@ -1161,6 +1182,10 @@ class NearbyManager(context: Context) {
             } catch (e: Exception) {
                 outcome = if (cancelled) Outcome.CANCELLED else Outcome.FAILED
             } finally {
+                try {
+                    if (transferWakeLock?.isHeld == true) transferWakeLock?.release()
+                } catch (_: Exception) {
+                }
                 activeSocket = null
                 busy = false
                 val result = outcome
