@@ -31,7 +31,7 @@ object HistoryStore {
             val list = ArrayList<HistoryEntry>()
             list.add(entry)
             list.addAll(read(context))
-            write(context, list.distinctBy { it.time to it.direction to it.peer }.take(MAX))
+            write(context, list.take(MAX))
         }
     }
 
