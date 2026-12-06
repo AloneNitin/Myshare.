@@ -37,12 +37,25 @@ internal class TransferResumeStore(context: Context) {
 
     fun validOffset(file: File, expectedSize: Long): Long {
         if (!file.exists()) return 0L
-        val length = file.length()
-        if (length < 0L || length > expectedSize) {
+        val offset = validatedOffset(file.length(), expectedSize)
+        if (offset == null) {
             file.delete()
             return 0L
         }
-        return length
+        return offset
+    }
+
+    internal companion object {
+        /**
+         * Returns the resumable prefix length, or null when disk metadata is unsafe.
+         * Kept pure so boundary cases can be tested without an Android device.
+         */
+        fun validatedOffset(length: Long, expectedSize: Long): Long? {
+            if (length < 0L || expectedSize < 0L || length > expectedSize) return null
+            return length
+        }
+
+        const val PARTIAL_RETENTION_MS = 14L * 24L * 60L * 60L * 1000L
     }
 
     fun append(file: File): FileOutputStream {
@@ -84,7 +97,4 @@ internal class TransferResumeStore(context: Context) {
         if (file.exists()) file.delete()
     }
 
-    private companion object {
-        const val PARTIAL_RETENTION_MS = 14L * 24L * 60L * 60L * 1000L
-    }
 }
