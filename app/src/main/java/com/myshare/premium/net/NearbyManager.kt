@@ -258,6 +258,9 @@ class NearbyManager(context: Context) {
                         receiveError = e.message?.take(160) ?: "Could not start the receiving service"
                     }
                 }
+            } finally {
+                try { mine?.close() } catch (_: Exception) {}
+                if (server === mine) server = null
             }
         }
     }
@@ -319,6 +322,10 @@ class NearbyManager(context: Context) {
                     receiveReady = false
                     receiveFailed = true
                     receiveError = "Could not publish this phone on the local network (code $errorCode)"
+                    // Stop the TCP listener too; otherwise its accept loop keeps the port
+                    // occupied and a later Receive retry cannot bind to it.
+                    try { server?.close() } catch (_: Exception) {}
+                    server = null
                 }
             }
 
