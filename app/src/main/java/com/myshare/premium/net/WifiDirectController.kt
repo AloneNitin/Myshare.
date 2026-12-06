@@ -23,8 +23,9 @@ import java.net.InetAddress
  */
 class WifiDirectController(context: Context) {
     private val app = context.applicationContext
-    private val manager = app.getSystemService(Context.WIFI_P2P_SERVICE) as WifiP2pManager
-    private val channel = manager.initialize(app, Looper.getMainLooper(), null)
+    // Wi-Fi Direct is optional hardware. Never crash devices that do not expose it.
+    private val manager = app.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
+    private val channel = manager?.initialize(app, Looper.getMainLooper(), null)
 
     val peers = mutableStateListOf<WifiP2pDevice>()
     var status = mutableStateOf("Wi-Fi Direct is ready")
@@ -38,6 +39,7 @@ class WifiDirectController(context: Context) {
 
     private var selectedPeer: WifiP2pDevice? = null
     private var receiverRegistered = false
+    @Volatile private var hostingRequested = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -65,31 +67,48 @@ class WifiDirectController(context: Context) {
         return app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun registerReceiverIfNeeded() {
-        if (receiverRegistered) return
+    private fun registerReceiverIfNeeded(): Boolean {
+        if (receiverRegistered) return true
         val filter = IntentFilter().apply {
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            app.registerReceiver(receiver, filter)
+        return try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                app.registerReceiver(receiver, filter)
+            }
+            receiverRegistered = true
+            true
+        } catch (_: Exception) {
+            status.value = "Could not monitor Wi-Fi Direct state. Restart MyShare and try again."
+            false
         }
-        receiverRegistered = true
     }
 
     fun startHosting() {
+        val wifiManager = manager
+        val wifiChannel = channel
+        if (wifiManager == null || wifiChannel == null) {
+            status.value = "This device does not support Wi-Fi Direct."
+            return
+        }
         if (!hasPermission()) {
             status.value = "Allow Nearby devices permission first"
             return
         }
-        registerReceiverIfNeeded()
+        if (!registerReceiverIfNeeded()) return
+        if (hostingRequested) {
+            status.value = "Wi-Fi Direct hosting is already starting or active."
+            return
+        }
+        hostingRequested = true
         status.value = "Creating Wi-Fi Direct group…"
         try {
-            manager.createGroup(channel, object : WifiP2pManager.ActionListener {
+            wifiManager.createGroup(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
                     status.value = "Host group created. Keep Receive open while the sender connects."
                     isGroupOwner.value = true
@@ -97,23 +116,34 @@ class WifiDirectController(context: Context) {
                     connected.value = false
                 }
                 override fun onFailure(reason: Int) {
+                    hostingRequested = false
                     status.value = "Could not create group (code $reason). Disconnect an old Wi-Fi Direct group and retry."
                 }
             })
         } catch (_: SecurityException) {
+            hostingRequested = false
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            hostingRequested = false
+            status.value = "Wi-Fi Direct could not start. Check that Wi-Fi is enabled and try again."
         }
     }
 
     fun discoverPeers() {
+        val wifiManager = manager
+        val wifiChannel = channel
+        if (wifiManager == null || wifiChannel == null) {
+            status.value = "This device does not support Wi-Fi Direct."
+            return
+        }
         if (!hasPermission()) {
             status.value = "Allow Nearby devices permission first"
             return
         }
-        registerReceiverIfNeeded()
+        if (!registerReceiverIfNeeded()) return
         status.value = "Searching for Wi-Fi Direct hosts…"
         try {
-            manager.discoverPeers(channel, object : WifiP2pManager.ActionListener {
+            wifiManager.discoverPeers(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() { status.value = "Searching for Wi-Fi Direct hosts…" }
                 override fun onFailure(reason: Int) { status.value = "Discovery failed (code $reason)" }
             })
@@ -126,7 +156,9 @@ class WifiDirectController(context: Context) {
     private fun requestPeers() {
         if (!hasPermission()) return
         try {
-            manager.requestPeers(channel) { list: WifiP2pDeviceList ->
+            val wifiManager = manager ?: return
+            val wifiChannel = channel ?: return
+            wifiManager.requestPeers(wifiChannel) { list: WifiP2pDeviceList ->
                 peers.clear()
                 peers.addAll(list.deviceList.sortedBy { it.deviceName.lowercase() })
                 if (peers.isEmpty()) status.value = "No Wi-Fi Direct hosts found yet"
@@ -137,6 +169,12 @@ class WifiDirectController(context: Context) {
     }
 
     fun connect(device: WifiP2pDevice) {
+        val wifiManager = manager
+        val wifiChannel = channel
+        if (wifiManager == null || wifiChannel == null) {
+            status.value = "This device does not support Wi-Fi Direct."
+            return
+        }
         if (!hasPermission()) {
             status.value = "Allow Nearby devices permission first"
             return
@@ -148,7 +186,7 @@ class WifiDirectController(context: Context) {
             groupOwnerIntent = 0
         }
         try {
-            manager.connect(channel, config, object : WifiP2pManager.ActionListener {
+            wifiManager.connect(wifiChannel, config, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() { status.value = "Connection request sent to ${device.deviceName}" }
                 override fun onFailure(reason: Int) { status.value = "Connection failed (code $reason)" }
             })
@@ -160,7 +198,9 @@ class WifiDirectController(context: Context) {
     private fun requestConnectionInfo() {
         if (!hasPermission()) return
         try {
-            manager.requestConnectionInfo(channel) { info: WifiP2pInfo ->
+            val wifiManager = manager ?: return
+            val wifiChannel = channel ?: return
+            wifiManager.requestConnectionInfo(wifiChannel) { info: WifiP2pInfo ->
                 if (!info.groupFormed) {
                     connected.value = false
                     connectedHost.value = null
@@ -190,21 +230,36 @@ class WifiDirectController(context: Context) {
     }
 
     fun disconnect() {
+        val wifiManager = manager
+        val wifiChannel = channel
+        if (wifiManager == null || wifiChannel == null) {
+            hostingRequested = false
+            connected.value = false
+            isGroupOwner.value = false
+            connectedHost.value = null
+            status.value = "Wi-Fi Direct is unavailable on this device."
+            return
+        }
         if (!hasPermission()) return
         try {
-            manager.removeGroup(channel, object : WifiP2pManager.ActionListener {
+            wifiManager.removeGroup(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
+                    hostingRequested = false
                     connected.value = false
                     isGroupOwner.value = false
                     connectedHost.value = null
                     status.value = "Wi-Fi Direct disconnected"
                 }
                 override fun onFailure(reason: Int) {
+                    hostingRequested = false
                     status.value = "Disconnect failed (code $reason)"
                 }
             })
         } catch (_: SecurityException) {
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            hostingRequested = false
+            status.value = "Wi-Fi Direct disconnect failed. Turn Wi-Fi off and on, then retry."
         }
     }
 
