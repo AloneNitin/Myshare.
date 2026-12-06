@@ -618,23 +618,28 @@ class NearbyManager(context: Context) {
                     var verified = false
                     var savedOk = false
                     resumeStore.append(part).use { partOut ->
-                        var remaining = sizes[i] - resumeOffsets[i]
-                        while (remaining > 0L) {
-                            val want = minOf(buf.size.toLong(), remaining).toInt()
-                            val n = input.read(buf, 0, want)
-                            if (n < 0) throw EOFException()
-                            partOut.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            remaining -= n
-                            done += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastUi >= 200) {
-                                lastUi = now
-                                val p = makeProgress(names[i], i, count, done, total, start)
-                                main.post { receiveProgress = p }
+                        try {
+                            var remaining = sizes[i] - resumeOffsets[i]
+                            while (remaining > 0L) {
+                                val want = minOf(buf.size.toLong(), remaining).toInt()
+                                val n = input.read(buf, 0, want)
+                                if (n < 0) throw EOFException()
+                                partOut.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                remaining -= n
+                                done += n
+                                val now = System.currentTimeMillis()
+                                if (now - lastUi >= 200) {
+                                    lastUi = now
+                                    val p = makeProgress(names[i], i, count, done, total, start)
+                                    main.post { receiveProgress = p }
+                                }
                             }
+                        } finally {
+                            // Persist every received byte even when the socket drops mid-file.
+                            // This makes the next retry's resume offset reflect durable data.
+                            partOut.fd.sync()
                         }
-                        partOut.fd.sync()
                     }
                     val theirs = ByteArray(32)
                     input.readFully(theirs)
