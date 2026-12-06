@@ -137,12 +137,23 @@ fun SendScreen(onBack: () -> Unit) {
                     colors = CardDefaults.cardColors(containerColor = CardColor)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = file.name,
-                            color = androidx.compose.ui.graphics.Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = file.name,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                files = files.filterNot { it.uri == file.uri }
+                            }) {
+                                Text("Remove", color = MutedColor, fontSize = 12.sp)
+                            }
+                        }
                         Text(
                             text = Formatter.formatFileSize(context, file.size),
                             color = MutedColor,
