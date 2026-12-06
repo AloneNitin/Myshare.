@@ -1018,7 +1018,11 @@ class NearbyManager(context: Context) {
             try {
                 Socket().use outer@{ s ->
                     activeSocket = s
+                    // A cancel tap can arrive after the worker is launched but before
+                    // this socket exists. Check the flag so that early cancellation wins.
+                    if (cancelled) throw IOException("Transfer cancelled.")
                     s.connect(InetSocketAddress(device.address, device.port), 5000)
+                    if (cancelled) throw IOException("Transfer cancelled.")
                     s.soTimeout = (REQUEST_WAIT_SECONDS * 1000L + 15000L).toInt()
                     val rawOutput = DataOutputStream(s.getOutputStream())
                     val rawInput = DataInputStream(s.getInputStream())
