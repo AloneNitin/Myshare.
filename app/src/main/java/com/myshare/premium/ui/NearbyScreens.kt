@@ -39,6 +39,7 @@ import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.net.Outcome
 import com.myshare.premium.net.Progress
 import com.myshare.premium.net.SendItem
+import com.myshare.premium.net.WifiDirectHolder
 import com.myshare.premium.ui.theme.CardColor
 import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
@@ -106,6 +107,7 @@ fun ProgressBlock(progress: Progress, onCancel: () -> Unit) {
 fun NearbyDevicesSection(files: List<PickedFile>) {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
+    val wifiDirect = remember { WifiDirectHolder.get(context) }
     val items = files.map { SendItem(it.uri, it.name, it.size) }
 
     DisposableEffect(Unit) {
@@ -133,11 +135,57 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
         }
 
         Text(
-            stringResource(R.string.send_hint),
+            text = if (items.isEmpty()) {
+                "Choose files above first. Nearby device taps only test the connection."
+            } else {
+                "Select a nearby phone below to send over Wi-Fi, or connect using Wi-Fi Direct."
+            },
             color = MutedColor,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
+        OutlinedButton(
+            onClick = { wifiDirect.discoverPeers() },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        ) {
+            Text("Find Wi-Fi Direct devices")
+        }
+        Text(wifiDirect.status.value, color = MutedColor, fontSize = 12.sp)
+        wifiDirect.peers.forEach { peer ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable { wifiDirect.connect(peer) },
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(peer.deviceName.ifBlank { "Wi-Fi Direct device" }, color = Color.White)
+                    Text("Tap to connect", color = MutedColor, fontSize = 12.sp)
+                }
+            }
+        }
+        wifiDirect.connectedHost.value?.let { host ->
+            if (items.isNotEmpty()) {
+                Button(
+                    onClick = {
+                        val sendIntent = Intent(context, SendForegroundService::class.java).apply {
+                            action = SendForegroundService.ACTION_SEND
+                            putExtra(SendForegroundService.EXTRA_DEVICE_NAME, host.name)
+                            putExtra(SendForegroundService.EXTRA_DEVICE_ADDRESS, host.address.hostAddress)
+                            putExtra(SendForegroundService.EXTRA_DEVICE_PORT, host.port)
+                            putParcelableArrayListExtra(SendForegroundService.EXTRA_URIS, ArrayList(items.map { it.uri }))
+                            putStringArrayListExtra(SendForegroundService.EXTRA_NAMES, ArrayList(items.map { it.name }))
+                            putExtra(SendForegroundService.EXTRA_SIZES, items.map { it.size }.toLongArray())
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(sendIntent)
+                        else context.startService(sendIntent)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
+                ) { Text("Send selected files via Wi-Fi Direct") }
+            } else {
+                Text("Connected to ${host.name}. Select files to send.", color = CyanColor, fontSize = 13.sp)
+            }
+        }
 
         if (manager.searchFailed) {
             Text(
