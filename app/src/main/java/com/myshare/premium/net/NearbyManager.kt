@@ -258,6 +258,10 @@ class NearbyManager(context: Context) {
     private var cancelled = false
     @Volatile
     private var activeSocket: Socket? = null
+    // Separate receiver socket lets Stop Receiving interrupt transfers even before
+    // the first progress update (for example, while approval or resume setup is pending).
+    @Volatile
+    private var activeReceiveSocket: Socket? = null
 
     // ---------- History ----------
 
@@ -352,7 +356,11 @@ class NearbyManager(context: Context) {
         receiveError = null
         incomingRequest?.decision?.complete(false)
         incomingRequest = null
-        if (receiveProgress != null) cancelTransfer()
+        cancelled = true
+        try {
+            activeReceiveSocket?.close()
+        } catch (_: Exception) {
+        }
         try {
             server?.close()
         } catch (e: Exception) {
@@ -545,6 +553,7 @@ class NearbyManager(context: Context) {
 
         cancelled = false
         activeSocket = s
+        activeReceiveSocket = s
         try {
             val decision = CompletableFuture<Boolean>()
             val request = IncomingRequest(sender, names, sizes, decision)
@@ -670,6 +679,7 @@ class NearbyManager(context: Context) {
         } finally {
             busy = false
             activeSocket = null
+            if (activeReceiveSocket === s) activeReceiveSocket = null
         }
     }
 
