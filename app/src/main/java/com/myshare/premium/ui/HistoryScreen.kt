@@ -66,6 +66,7 @@ fun HistoryScreen() {
         val term = query.trim()
         matchesDirection && (term.isEmpty() ||
             entry.firstName.contains(term, ignoreCase = true) ||
+            entry.fileNames.any { it.contains(term, ignoreCase = true) } ||
             entry.peer.contains(term, ignoreCase = true) ||
             entry.status.contains(term, ignoreCase = true))
     }
