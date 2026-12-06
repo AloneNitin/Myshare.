@@ -12,7 +12,8 @@ data class HistoryEntry(
     val count: Int,
     val totalBytes: Long,
     val status: String,
-    val durationMs: Long
+    val durationMs: Long,
+    val fileNames: List<String> = listOf(firstName)
 )
 
 object HistoryStore {
@@ -22,9 +23,7 @@ object HistoryStore {
     private val lock = Any()
 
     fun load(context: Context): List<HistoryEntry> {
-        synchronized(lock) {
-            return read(context)
-        }
+        synchronized(lock) { return read(context) }
     }
 
     fun add(context: Context, entry: HistoryEntry) {
@@ -32,31 +31,27 @@ object HistoryStore {
             val list = ArrayList<HistoryEntry>()
             list.add(entry)
             list.addAll(read(context))
-            write(context, list.take(MAX))
+            write(context, list.distinctBy { it.time to it.direction to it.peer }.take(MAX))
         }
     }
 
-
     fun remove(context: Context, entry: HistoryEntry) {
         synchronized(lock) {
-            val remaining = read(context).filterNot {
-                it.time == entry.time &&
-                    it.direction == entry.direction &&
-                    it.peer == entry.peer &&
-                    it.firstName == entry.firstName &&
-                    it.count == entry.count &&
-                    it.totalBytes == entry.totalBytes &&
-                    it.status == entry.status &&
-                    it.durationMs == entry.durationMs
+            val remaining = read(context).toMutableList()
+            val index = remaining.indexOfFirst {
+                it.time == entry.time && it.direction == entry.direction &&
+                    it.peer == entry.peer && it.firstName == entry.firstName &&
+                    it.count == entry.count && it.totalBytes == entry.totalBytes &&
+                    it.status == entry.status && it.durationMs == entry.durationMs &&
+                    it.fileNames == entry.fileNames
             }
+            if (index >= 0) remaining.removeAt(index)
             write(context, remaining)
         }
     }
 
     fun clear(context: Context) {
-        synchronized(lock) {
-            prefs(context).edit().remove(KEY).apply()
-        }
+        synchronized(lock) { prefs(context).edit().remove(KEY).apply() }
     }
 
     private fun prefs(context: Context) =
@@ -66,22 +61,28 @@ object HistoryStore {
         val raw = prefs(context).getString(KEY, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                HistoryEntry(
-                    time = o.getLong("time"),
-                    direction = o.getString("direction"),
-                    peer = o.getString("peer"),
-                    firstName = o.getString("firstName"),
-                    count = o.getInt("count"),
-                    totalBytes = o.getLong("totalBytes"),
-                    status = o.getString("status"),
-                    durationMs = o.getLong("durationMs")
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
+            (0 until array.length()).mapNotNull { i ->
+                try {
+                    val o = array.getJSONObject(i)
+                    val firstName = o.optString("firstName", "file").ifBlank { "file" }
+                    val namesArray = o.optJSONArray("fileNames")
+                    val names = if (namesArray == null) listOf(firstName) else
+                        (0 until namesArray.length()).map { namesArray.optString(it, "file") }
+                            .filter { it.isNotBlank() }
+                    HistoryEntry(
+                        time = o.getLong("time"),
+                        direction = o.getString("direction"),
+                        peer = o.getString("peer"),
+                        firstName = firstName,
+                        count = o.getInt("count").coerceAtLeast(0),
+                        totalBytes = o.getLong("totalBytes").coerceAtLeast(0L),
+                        status = o.getString("status"),
+                        durationMs = o.getLong("durationMs").coerceAtLeast(0L),
+                        fileNames = names.ifEmpty { listOf(firstName) }
+                    )
+                } catch (_: Exception) { null }
+            }.sortedByDescending { it.time }
+        } catch (_: Exception) { emptyList() }
     }
 
     private fun write(context: Context, list: List<HistoryEntry>) {
@@ -96,6 +97,9 @@ object HistoryStore {
             o.put("totalBytes", e.totalBytes)
             o.put("status", e.status)
             o.put("durationMs", e.durationMs)
+            val names = JSONArray()
+            e.fileNames.forEach(names::put)
+            o.put("fileNames", names)
             array.put(o)
         }
         prefs(context).edit().putString(KEY, array.toString()).apply()
