@@ -115,10 +115,13 @@ class WifiDirectController(context: Context) {
         try {
             wifiManager.createGroup(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
-                    status.value = "Host group created. Keep Receive open while the sender connects."
-                    isGroupOwner.value = true
+                    // createGroup() succeeding means the request was accepted, not that
+                    // Android has finished forming the group. requestConnectionInfo() is
+                    // the authoritative source for isGroupOwner/connected state.
+                    status.value = "Host group request accepted. Waiting for Wi-Fi Direct connection details…"
                     connectedHost.value = null
                     connected.value = false
+                    isGroupOwner.value = false
                 }
                 override fun onFailure(reason: Int) {
                     hostingRequested = false
