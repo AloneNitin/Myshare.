@@ -207,12 +207,17 @@ class WifiDirectController(context: Context) {
             val wifiChannel = channel ?: return
             wifiManager.requestConnectionInfo(wifiChannel) { info: WifiP2pInfo ->
                 if (!info.groupFormed) {
+                    // Android may broadcast a temporary "not formed" state while createGroup()
+                    // is still negotiating. Do not clear hostingRequested during that startup
+                    // window, or a second Receive action can issue a duplicate createGroup().
+                    val wasConnected = connected.value || isGroupOwner.value || connectedHost.value != null
                     connected.value = false
                     connectedHost.value = null
                     isGroupOwner.value = false
-                    // A group can disappear when the other phone disconnects or Wi-Fi is toggled.
-                    hostingRequested = false
-                    if (status.value.startsWith("This phone is the Wi-Fi Direct host")) {
+                    selectedPeer = null
+                    // Once a previously formed group is actually lost, allow a clean retry.
+                    if (wasConnected) {
+                        hostingRequested = false
                         status.value = "Wi-Fi Direct group ended. Start Receive hosting again."
                     }
                     return@requestConnectionInfo
