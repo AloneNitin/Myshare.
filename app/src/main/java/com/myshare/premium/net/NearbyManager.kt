@@ -297,6 +297,7 @@ class NearbyManager(context: Context) {
 
     fun startReceiving() {
         if (receiving) return
+        cancelled = false
         receiving = true
         receiveReady = false
         receiveError = null
@@ -351,16 +352,18 @@ class NearbyManager(context: Context) {
     }
 
     fun stopReceiving() {
-        receiving = false
+        synchronized(lock) {
+            receiving = false
+            cancelled = true
+            try {
+                activeReceiveSocket?.close()
+            } catch (_: Exception) {
+            }
+        }
         receiveReady = false
         receiveError = null
         incomingRequest?.decision?.complete(false)
         incomingRequest = null
-        cancelled = true
-        try {
-            activeReceiveSocket?.close()
-        } catch (_: Exception) {
-        }
         try {
             server?.close()
         } catch (e: Exception) {
@@ -440,7 +443,19 @@ class NearbyManager(context: Context) {
                         main.post { incoming = peer }
                     }
                     SEND -> {
+                        // Register the accepted socket before the security handshake so
+                        // Stop Receiving can close it even during pairing authentication.
+                        val allowed = synchronized(lock) {
+                            if (!receiving || cancelled) {
+                                false
+                            } else {
+                                activeReceiveSocket = s
+                                true
+                            }
+                        }
+                        if (!allowed) return@use
                         val secure = acceptSecureSession(input, output) ?: return@use
+                        if (!receiving || cancelled) return@use
                         receiveFiles(s, secure.first, secure.second)
                     }
                     else -> {}
@@ -551,7 +566,6 @@ class NearbyManager(context: Context) {
             return
         }
 
-        cancelled = false
         activeSocket = s
         activeReceiveSocket = s
         try {
