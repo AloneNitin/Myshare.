@@ -107,22 +107,92 @@ class NearbyManager(context: Context) {
         return true
     }
 
-    var pairingCode by mutableStateOf(preferences.getString("pairing_code", "") ?: "")
+    var pairingCode by mutableStateOf(loadPairingCode())
         private set
 
     fun generatePairingCode(): String {
-        val code = TransferCrypto.newSecret().joinToString("") { "%02x".format(it) }
+        val randomSecret = TransferCrypto.newSecret()
+        val code = try {
+            randomSecret.joinToString("") { "%02x".format(it) }
+        } finally {
+            randomSecret.fill(0)
+        }
+        if (!persistPairingCode(code)) {
+            throw IllegalStateException("Could not protect the pairing secret with Android Keystore")
+        }
         pairingCode = code
-        preferences.edit().putString("pairing_code", code).apply()
         return code
     }
 
     fun updatePairingCode(raw: String): Boolean {
         val normalized = raw.filterNot { it.isWhitespace() }.lowercase()
         if (normalized.length != 64 || normalized.any { it !in "0123456789abcdef" }) return false
+        if (!persistPairingCode(normalized)) return false
         pairingCode = normalized
-        preferences.edit().putString("pairing_code", normalized).apply()
         return true
+    }
+
+    /**
+     * Pairing material is encrypted with an AES-256 key held by Android Keystore.
+     * Only the IV and ciphertext are stored in ordinary preferences.
+     */
+    private fun loadPairingCode(): String {
+        val encrypted = preferences.getString("pairing_code_enc", null)
+        val ivText = preferences.getString("pairing_code_iv", null)
+        if (encrypted != null && ivText != null) {
+            return try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    pairingStorageKey(),
+                    GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP))
+                )
+                val clear = cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP))
+                clear.toString(Charsets.UTF_8).also { clear.fill(0) }
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        val legacy = preferences.getString("pairing_code", null) ?: return ""
+        val valid = legacy.takeIf {
+            it.length == 64 && it.all { ch -> ch in "0123456789abcdef" }
+        } ?: return ""
+        return if (persistPairingCode(valid)) valid else ""
+    }
+
+    private fun persistPairingCode(code: String): Boolean = try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, pairingStorageKey())
+        val encrypted = cipher.doFinal(code.toByteArray(Charsets.UTF_8))
+        preferences.edit()
+            .putString("pairing_code_enc", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("pairing_code_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .remove("pairing_code")
+            .commit()
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun pairingStorageKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "myshare_pairing_storage_v1"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
     }
 
     private fun pairingSecret(): ByteArray? {
