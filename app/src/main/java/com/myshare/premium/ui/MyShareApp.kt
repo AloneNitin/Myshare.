@@ -375,8 +375,12 @@ private fun SettingsScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
-                            pairingDraft = manager.generatePairingCode()
-                            pairingMessage = "New pairing secret generated. Share its QR with the other phone."
+                            try {
+                                pairingDraft = manager.generatePairingCode()
+                                pairingMessage = "New pairing secret generated and protected by Android Keystore. Share its QR with the other phone."
+                            } catch (_: Exception) {
+                                pairingMessage = "Could not protect the pairing secret on this phone. Check device security and try again."
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
