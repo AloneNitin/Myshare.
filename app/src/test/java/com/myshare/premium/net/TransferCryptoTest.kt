@@ -81,4 +81,39 @@ class TransferCryptoTest {
             TransferCrypto.newSessionSalt().toList()
         )
     }
+
+    @Test
+    fun truncatedEncryptedRecordIsRejected() {
+        val key = ByteArray(32) { (it + 4).toByte() }
+        val prefix = byteArrayOf(4, 3, 2, 1)
+        val encrypted = ByteArrayOutputStream()
+        TransferCrypto.secureOutput(encrypted, key, prefix).use { it.write("complete record".toByteArray()) }
+
+        val truncated = encrypted.toByteArray().copyOf(encrypted.size() - 1)
+        assertThrows(java.io.EOFException::class.java) {
+            TransferCrypto.secureInput(ByteArrayInputStream(truncated), key, prefix).use { input ->
+                while (input.read() >= 0) { }
+            }
+        }
+    }
+
+    @Test
+    fun encryptedRecordWithUnexpectedSequenceIsRejected() {
+        val key = ByteArray(32) { (it + 8).toByte() }
+        val prefix = byteArrayOf(8, 7, 6, 5)
+        val plaintext = "sequence-bound payload".toByteArray()
+        val aadForWrongSequence = java.nio.ByteBuffer.allocate(8).putLong(1L).array()
+        val ciphertext = TransferCrypto.encrypt(key, prefix, 1L, aadForWrongSequence, plaintext)
+        val framed = ByteArrayOutputStream().apply {
+            write(java.nio.ByteBuffer.allocate(4).putInt(ciphertext.size).array())
+            write(ciphertext)
+        }
+
+        assertThrows(javax.crypto.AEADBadTagException::class.java) {
+            TransferCrypto.secureInput(ByteArrayInputStream(framed.toByteArray()), key, prefix).use { input ->
+                while (input.read() >= 0) { }
+            }
+        }
+    }
+
 }
