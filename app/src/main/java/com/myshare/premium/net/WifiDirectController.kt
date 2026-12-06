@@ -48,10 +48,15 @@ class WifiDirectController(context: Context) {
                 WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> requestConnectionInfo()
                 WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
                     val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
-                    status.value = if (state == WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
-                        "Wi-Fi Direct enabled"
+                    if (state == WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
+                        status.value = "Wi-Fi Direct enabled"
                     } else {
-                        "Turn on Wi-Fi to use Wi-Fi Direct"
+                        hostingRequested = false
+                        connected.value = false
+                        isGroupOwner.value = false
+                        connectedHost.value = null
+                        peers.clear()
+                        status.value = "Turn on Wi-Fi to use Wi-Fi Direct"
                     }
                 }
             }
@@ -205,6 +210,11 @@ class WifiDirectController(context: Context) {
                     connected.value = false
                     connectedHost.value = null
                     isGroupOwner.value = false
+                    // A group can disappear when the other phone disconnects or Wi-Fi is toggled.
+                    hostingRequested = false
+                    if (status.value.startsWith("This phone is the Wi-Fi Direct host")) {
+                        status.value = "Wi-Fi Direct group ended. Start Receive hosting again."
+                    }
                     return@requestConnectionInfo
                 }
                 connected.value = true
