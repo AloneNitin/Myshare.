@@ -97,6 +97,7 @@ fun MyShareApp() {
     var screen by rememberSaveable { mutableIntStateOf(SCREEN_HOME) }
 
     BackHandler(enabled = screen == SCREEN_RECEIVE) { screen = SCREEN_HOME }
+    BackHandler(enabled = screen == SCREEN_HOME && tab != 0) { tab = 0 }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -143,7 +144,10 @@ fun MyShareApp() {
 @Composable
 fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(22.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Text(
