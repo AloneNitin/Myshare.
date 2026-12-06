@@ -302,6 +302,7 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
 fun ReceiveScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
+    val wifiDirect = remember { WifiDirectHolder.get(context) }
 
     DisposableEffect(Unit) {
         val intent = Intent(context, ReceiveForegroundService::class.java)
@@ -353,6 +354,12 @@ fun ReceiveScreen(onBack: () -> Unit) {
                 modifier = Modifier.padding(top = 6.dp)
             )
         }
+        Text(
+            text = "Wi-Fi Direct: ${wifiDirect.status.value}",
+            color = MutedColor,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(top = 6.dp)
+        )
         manager.incoming?.let { peer ->
             Text(
                 text = "Connection check from $peer. This is not a file request. The sender must select files and tap this phone to send them.",
