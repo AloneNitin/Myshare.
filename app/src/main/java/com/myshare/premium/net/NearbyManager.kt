@@ -601,26 +601,29 @@ class NearbyManager(context: Context) {
                     input.readFully(theirs)
                     verified = MessageDigest.isEqual(theirs, digest.digest()) && part.length() == sizes[i]
                     if (!verified) resumeStore.remove(part)
+                    var saveFailure: Exception? = null
                     if (verified) {
-                        val sink = openSink(names[i])
+                        var sink: Sink? = null
                         try {
+                            sink = openSink(names[i])
                             resumeStore.copyTo(part, sink.stream)
                             sink.finish(true)
                             savedOk = true
                         } catch (e: Exception) {
-                            try { sink.finish(false) } catch (_: Exception) {}
-                            savedOk = false
+                            saveFailure = e
+                            try { sink?.finish(false) } catch (_: Exception) {}
                         }
                     }
                     output.writeBoolean(savedOk)
                     output.flush()
                     if (!savedOk) {
                         val result = if (verified) Outcome.FAILED else Outcome.VERIFY_FAILED
+                        val detail = saveFailure?.message?.take(120)
                         main.post {
                             receiveProgress = null
                             receiveOutcome = result
                             receiveError = if (verified) {
-                                "Could not save ${names[i]} to Downloads/MyShare. Check available storage and try again."
+                                "Could not save ${names[i]} to Downloads/MyShare. ${detail ?: "Check available storage and try again."}"
                             } else {
                                 "File verification failed for ${names[i]}. The incomplete copy was discarded."
                             }
@@ -696,8 +699,15 @@ class NearbyManager(context: Context) {
             }
         }
 
-        val dir = File(appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "MyShare")
-        dir.mkdirs()
+        val downloads = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw IOException("App-specific Downloads storage is unavailable")
+        val dir = File(downloads, "MyShare")
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IOException("Could not create the MyShare Downloads folder")
+        }
+        if (!dir.isDirectory || !dir.canWrite()) {
+            throw IOException("MyShare Downloads folder is not writable")
+        }
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
