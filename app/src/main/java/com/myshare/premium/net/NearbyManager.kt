@@ -249,6 +249,8 @@ class NearbyManager(context: Context) {
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private val resolveQueue = ArrayDeque<NsdServiceInfo>()
     private var resolving = false
+    // Invalidates callbacks from an earlier search after Stop or a restart.
+    @Volatile private var discoveryGeneration = 0L
 
     @Volatile
     private var busy = false
@@ -763,54 +765,90 @@ class NearbyManager(context: Context) {
 
     fun startSearching() {
         if (searching) return
+        val generation = synchronized(resolveQueue) {
+            discoveryGeneration += 1L
+            resolveQueue.clear()
+            resolving = false
+            discoveryGeneration
+        }
         devices.clear()
         searchFailed = false
         connectedTo = null
         connectFailed = false
+
         val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {}
+            override fun onDiscoveryStarted(serviceType: String) {
+                // A callback from a stopped search must never revive its state.
+                if (generation != discoveryGeneration || discoveryListener !== this) return
+            }
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                if (!searching || discoveryListener !== this) return
+                if (!isCurrentDiscovery(generation, this)) return
                 if (serviceInfo.serviceName == ownServiceName) return
-                synchronized(resolveQueue) { resolveQueue.addLast(serviceInfo) }
-                resolveNext()
+                synchronized(resolveQueue) {
+                    if (generation != discoveryGeneration || discoveryListener !== this) return
+                    // NSD may report the same service more than once.
+                    if (resolveQueue.none { it.serviceName == serviceInfo.serviceName }) {
+                        resolveQueue.addLast(serviceInfo)
+                    }
+                }
+                resolveNext(generation, this)
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                if (!searching || discoveryListener !== this) return
+                if (!isCurrentDiscovery(generation, this)) return
                 val lostName = serviceInfo.serviceName
                 main.post {
-                    if (searching && discoveryListener === this) {
+                    if (isCurrentDiscovery(generation, this)) {
                         devices.removeAll { it.name == lostName }
                     }
                 }
             }
 
-            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onDiscoveryStopped(serviceType: String) {
+                // stopSearching() owns the state transition; this callback can arrive late.
+            }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 main.post {
-                    if (discoveryListener === this) {
+                    if (generation == discoveryGeneration && discoveryListener === this) {
                         searching = false
                         searchFailed = true
                         discoveryListener = null
                         devices.clear()
+                        synchronized(resolveQueue) {
+                            resolveQueue.clear()
+                            resolving = false
+                        }
+                    }
+                }
+                try { nsd.stopServiceDiscovery(this) } catch (_: Exception) {}
+            }
+
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
+                main.post {
+                    if (generation == discoveryGeneration && discoveryListener === this && !searching) {
+                        searchFailed = true
                     }
                 }
             }
-
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         discoveryListener = listener
         searching = true
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (e: Exception) {
-            discoveryListener = null
-            searching = false
-            searchFailed = true
-            devices.clear()
+            if (generation == discoveryGeneration && discoveryListener === listener) {
+                discoveryListener = null
+                searching = false
+                searchFailed = true
+                devices.clear()
+                synchronized(resolveQueue) {
+                    resolveQueue.clear()
+                    resolving = false
+                }
+            }
+            try { nsd.stopServiceDiscovery(listener) } catch (_: Exception) {}
         }
     }
 
@@ -818,21 +856,34 @@ class NearbyManager(context: Context) {
         searching = false
         val listener = discoveryListener
         discoveryListener = null
+        synchronized(resolveQueue) {
+            discoveryGeneration += 1L
+            resolveQueue.clear()
+            resolving = false
+        }
         if (listener != null) {
             try {
                 nsd.stopServiceDiscovery(listener)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Discovery may already have stopped or failed.
             }
         }
-        synchronized(resolveQueue) { resolveQueue.clear() }
-        resolving = false
     }
 
+    private fun isCurrentDiscovery(
+        generation: Long,
+        listener: NsdManager.DiscoveryListener
+    ): Boolean = searching && generation == discoveryGeneration && discoveryListener === listener
+
     @Suppress("DEPRECATION")
-    private fun resolveNext() {
+    private fun resolveNext(
+        generation: Long,
+        listener: NsdManager.DiscoveryListener
+    ) {
         val next = synchronized(resolveQueue) {
-            if (resolving || resolveQueue.isEmpty()) {
+            if (generation != discoveryGeneration || discoveryListener !== listener ||
+                !searching || resolving || resolveQueue.isEmpty()
+            ) {
                 null
             } else {
                 resolving = true
@@ -840,28 +891,46 @@ class NearbyManager(context: Context) {
             }
         } ?: return
 
-        nsd.resolveService(next, object : NsdManager.ResolveListener {
-            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                finishResolve()
-            }
-
-            override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-                val address = serviceInfo.host
-                if (address != null && serviceInfo.serviceName != ownServiceName) {
-                    val device = NearbyDevice(serviceInfo.serviceName, address, serviceInfo.port)
-                    main.post {
-                        devices.removeAll { it.name == device.name }
-                        devices.add(device)
-                    }
+        try {
+            nsd.resolveService(next, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                    finishResolve(generation, listener)
                 }
-                finishResolve()
-            }
-        })
+
+                override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
+                    val address = serviceInfo.host
+                    if (address != null && serviceInfo.serviceName != ownServiceName &&
+                        isCurrentDiscovery(generation, listener)
+                    ) {
+                        val device = NearbyDevice(serviceInfo.serviceName, address, serviceInfo.port)
+                        main.post {
+                            if (isCurrentDiscovery(generation, listener)) {
+                                devices.removeAll { it.name == device.name }
+                                devices.add(device)
+                            }
+                        }
+                    }
+                    finishResolve(generation, listener)
+                }
+            })
+        } catch (_: Exception) {
+            finishResolve(generation, listener)
+        }
     }
 
-    private fun finishResolve() {
-        synchronized(resolveQueue) { resolving = false }
-        resolveNext()
+    private fun finishResolve(
+        generation: Long,
+        listener: NsdManager.DiscoveryListener
+    ) {
+        val shouldContinue = synchronized(resolveQueue) {
+            if (generation != discoveryGeneration || discoveryListener !== listener || !searching) {
+                false
+            } else {
+                resolving = false
+                true
+            }
+        }
+        if (shouldContinue) resolveNext(generation, listener)
     }
 
     // ---------- Connection test ----------
