@@ -56,6 +56,16 @@
     <string name="outcome_busy">The other phone is busy with another transfer.</string>
 
     <string name="history_title">History</string>
+    <string name="history_summary">%1$d transfers • %2$d completed</string>
+    <string name="history_search">Search files, devices or status</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_sent">Sent</string>
+    <string name="history_filter_received">Received</string>
+    <string name="history_no_matches">No matching transfer records.</string>
+    <string name="history_size_speed_time">%1$s • %2$s/s • %3$d s</string>
+    <string name="history_detail_files">Files in this transfer: %1$d</string>
+    <string name="history_detail_status">Result code: %1$s</string>
+    <string name="history_delete_record">Delete this record</string>
     <string name="history_empty">No transfers yet. Sent and received files will appear here.</string>
     <string name="history_clear">Clear history</string>
     <string name="history_sent_to">Sent to %1$s</string>
