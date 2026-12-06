@@ -36,6 +36,23 @@ object HistoryStore {
         }
     }
 
+
+    fun remove(context: Context, entry: HistoryEntry) {
+        synchronized(lock) {
+            val remaining = read(context).filterNot {
+                it.time == entry.time &&
+                    it.direction == entry.direction &&
+                    it.peer == entry.peer &&
+                    it.firstName == entry.firstName &&
+                    it.count == entry.count &&
+                    it.totalBytes == entry.totalBytes &&
+                    it.status == entry.status &&
+                    it.durationMs == entry.durationMs
+            }
+            write(context, remaining)
+        }
+    }
+
     fun clear(context: Context) {
         synchronized(lock) {
             prefs(context).edit().remove(KEY).apply()
