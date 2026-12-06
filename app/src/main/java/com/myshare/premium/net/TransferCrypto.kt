@@ -49,6 +49,7 @@ internal object TransferCrypto {
             val secondKey = material.copyOfRange(32, 64)
             val firstPrefix = material.copyOfRange(64, 68)
             val secondPrefix = material.copyOfRange(68, 72)
+            material.fill(0)
             return if (initiator) {
                 SessionKeys(firstKey, secondKey, firstPrefix, secondPrefix)
             } else {
