@@ -1014,6 +1014,7 @@ class NearbyManager(context: Context) {
         thread(name = "myshare-send") {
             val startedAt = System.currentTimeMillis()
             var outcome = Outcome.FAILED
+            var recordedSizes = items.map { it.size }
             try {
                 Socket().use outer@{ s ->
                     activeSocket = s
@@ -1038,6 +1039,8 @@ class NearbyManager(context: Context) {
                         }
                         if (len >= 0L) len else item.size
                     }
+                    // Record the same sizes advertised to the receiver, not possibly stale picker metadata.
+                    recordedSizes = sizes
                     var totalSize = 0L
                     for (size in sizes) {
                         if (size < 0L || size > MAX_FILE_BYTES) {
@@ -1128,7 +1131,7 @@ class NearbyManager(context: Context) {
                     "sent",
                     device.name,
                     items.map { it.name },
-                    items.sumOf { it.size },
+                    recordedSizes.sum(),
                     result,
                     startedAt
                 )
