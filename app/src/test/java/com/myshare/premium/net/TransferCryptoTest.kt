@@ -30,7 +30,12 @@ class TransferCryptoTest {
         val payload = ByteArray(300_000) { (it % 251).toByte() }
         val encrypted = ByteArrayOutputStream()
         TransferCrypto.secureOutput(encrypted, keys.sendKey, keys.sendNoncePrefix).use { out ->
-            out.write(payload)
+            var offset = 0
+            while (offset < payload.size) {
+                val amount = minOf(64 * 1024, payload.size - offset)
+                out.write(payload, offset, amount)
+                offset += amount
+            }
             out.flush()
         }
 
