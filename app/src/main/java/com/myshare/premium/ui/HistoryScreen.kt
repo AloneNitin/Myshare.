@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -56,6 +57,28 @@ fun HistoryScreen() {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
     var expandedTime by remember { mutableStateOf<Long?>(null) }
+    var showClearDialog by remember { mutableStateOf(false) }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("Clear transfer history?") },
+            text = { Text("This removes transfer records only. Files already saved in Downloads will not be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    HistoryStore.clear(context)
+                    entries = emptyList()
+                    expandedTime = null
+                    showClearDialog = false
+                }) { Text("Clear history", color = CyanColor) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text("Cancel", color = MutedColor)
+                }
+            }
+        )
+    }
 
     val visibleEntries = entries.filter { entry ->
         val matchesDirection = when (filter) {
@@ -89,11 +112,9 @@ fun HistoryScreen() {
                 )
             }
             if (entries.isNotEmpty()) {
-                TextButton(onClick = {
-                    HistoryStore.clear(context)
-                    entries = emptyList()
-                    expandedTime = null
-                }) { Text(stringResource(R.string.history_clear), color = MutedColor) }
+                TextButton(onClick = { showClearDialog = true }) {
+                    Text(stringResource(R.string.history_clear), color = MutedColor)
+                }
             }
         }
 
