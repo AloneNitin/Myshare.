@@ -201,7 +201,8 @@ class NearbyManager(context: Context) {
                     count = names.size,
                     totalBytes = total,
                     status = outcome.name,
-                    durationMs = if (startedAt > 0L) now - startedAt else 0L
+                    durationMs = if (startedAt > 0L) now - startedAt else 0L,
+                    fileNames = names
                 )
             )
         } catch (e: Exception) {
