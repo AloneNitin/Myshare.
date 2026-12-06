@@ -351,6 +351,11 @@ class NearbyManager(context: Context) {
                 }
             }
         } catch (e: Exception) {
+            main.post {
+                if (receiving) {
+                    receiveError = e.message?.take(180) ?: "Incoming connection ended unexpectedly. Check both phones and try again."
+                }
+            }
         }
     }
 
@@ -445,6 +450,7 @@ class NearbyManager(context: Context) {
             val request = IncomingRequest(sender, names, sizes, decision)
             main.post {
                 receiveOutcome = Outcome.NONE
+                receiveError = null
                 receiveProgress = null
                 incomingRequest = request
             }
@@ -525,6 +531,11 @@ class NearbyManager(context: Context) {
                         main.post {
                             receiveProgress = null
                             receiveOutcome = result
+                            receiveError = if (verified) {
+                                "Could not save ${names[i]} to Downloads/MyShare. Check available storage and try again."
+                            } else {
+                                "File verification failed for ${names[i]}. The incomplete copy was discarded."
+                            }
                         }
                         record("received", sender, names, total, result, start)
                         return
@@ -543,6 +554,11 @@ class NearbyManager(context: Context) {
                 main.post {
                     receiveProgress = null
                     receiveOutcome = result
+                    receiveError = e.message?.take(180) ?: if (cancelled) {
+                        "Transfer cancelled."
+                    } else {
+                        "Connection interrupted while receiving. Try sending again."
+                    }
                 }
                 record("received", sender, names, total, result, start)
             }
