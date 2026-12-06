@@ -79,9 +79,9 @@ internal class TransferResumeStore(context: Context) {
     }
 
     fun remove(file: File) {
-        if (file.exists() && !file.delete()) {
-            throw IOException("Could not remove completed transfer temporary data")
-        }
+        // Cleanup is best-effort: a verified, saved file must remain successful
+        // even if the OS temporarily refuses to remove its staging file.
+        if (file.exists()) file.delete()
     }
 
     private companion object {
