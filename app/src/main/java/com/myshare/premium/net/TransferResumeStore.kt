@@ -14,6 +14,16 @@ import java.security.MessageDigest
 internal class TransferResumeStore(context: Context) {
     private val directory = File(context.applicationContext.filesDir, "transfer_resume").apply {
         if (!exists() && !mkdirs()) throw IOException("Could not create resume directory")
+        if (!isDirectory || !canWrite()) {
+            throw IOException("Transfer resume storage is not writable")
+        }
+        // Remove abandoned partials so repeated interrupted transfers cannot fill app storage forever.
+        val expiry = System.currentTimeMillis() - PARTIAL_RETENTION_MS
+        listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".part") && file.lastModified() < expiry) {
+                file.delete()
+            }
+        }
     }
 
     fun partial(transferId: String, index: Int, name: String, size: Long): File {
@@ -35,7 +45,12 @@ internal class TransferResumeStore(context: Context) {
         return length
     }
 
-    fun append(file: File): FileOutputStream = FileOutputStream(file, true)
+    fun append(file: File): FileOutputStream {
+        if (file.parentFile?.canonicalFile != directory.canonicalFile) {
+            throw IOException("Invalid transfer resume file location")
+        }
+        return FileOutputStream(file, true)
+    }
 
     fun digestExisting(file: File): MessageDigest {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -64,6 +79,12 @@ internal class TransferResumeStore(context: Context) {
     }
 
     fun remove(file: File) {
-        if (file.exists()) file.delete()
+        if (file.exists() && !file.delete()) {
+            throw IOException("Could not remove completed transfer temporary data")
+        }
+    }
+
+    private companion object {
+        const val PARTIAL_RETENTION_MS = 14L * 24L * 60L * 60L * 1000L
     }
 }
