@@ -645,6 +645,8 @@ class NearbyManager(context: Context) {
                     }
                     resumeStore.remove(part)
                     saved++
+                    // Keep the visible count accurate if a later file in this batch fails.
+                    main.post { receiveSavedCount = saved }
                 }
                 main.post {
                     receiveProgress = null
