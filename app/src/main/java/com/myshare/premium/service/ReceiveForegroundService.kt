@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import com.myshare.premium.MainActivity
 import com.myshare.premium.net.NearbyHolder
+import com.myshare.premium.net.WifiDirectHolder
 
 class ReceiveForegroundService : Service() {
     override fun onCreate() {
@@ -30,11 +31,13 @@ class ReceiveForegroundService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         NearbyHolder.get(applicationContext).startReceiving()
+        WifiDirectHolder.get(applicationContext).startHosting()
         return START_STICKY
     }
 
     override fun onDestroy() {
         NearbyHolder.get(applicationContext).stopReceiving()
+        WifiDirectHolder.get(applicationContext).disconnect()
         super.onDestroy()
     }
 
@@ -42,6 +45,7 @@ class ReceiveForegroundService : Service() {
 
     private fun stopReceivingAndSelf() {
         NearbyHolder.get(applicationContext).stopReceiving()
+        WifiDirectHolder.get(applicationContext).disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
