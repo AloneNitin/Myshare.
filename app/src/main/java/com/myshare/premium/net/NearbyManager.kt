@@ -454,9 +454,13 @@ class NearbyManager(context: Context) {
                             }
                         }
                         if (!allowed) return@use
-                        val secure = acceptSecureSession(input, output) ?: return@use
-                        if (!receiving || cancelled) return@use
-                        receiveFiles(s, secure.first, secure.second)
+                        try {
+                            val secure = acceptSecureSession(input, output) ?: return@use
+                            if (!receiving || cancelled) return@use
+                            receiveFiles(s, secure.first, secure.second)
+                        } finally {
+                            if (activeReceiveSocket === s) activeReceiveSocket = null
+                        }
                     }
                     else -> {}
                 }
