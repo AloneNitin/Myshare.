@@ -693,22 +693,32 @@ class NearbyManager(context: Context) {
             override fun onDiscoveryStarted(serviceType: String) {}
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                if (!searching || discoveryListener !== this) return
                 if (serviceInfo.serviceName == ownServiceName) return
                 synchronized(resolveQueue) { resolveQueue.addLast(serviceInfo) }
                 resolveNext()
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                if (!searching || discoveryListener !== this) return
                 val lostName = serviceInfo.serviceName
-                main.post { devices.removeAll { it.name == lostName } }
+                main.post {
+                    if (searching && discoveryListener === this) {
+                        devices.removeAll { it.name == lostName }
+                    }
+                }
             }
 
             override fun onDiscoveryStopped(serviceType: String) {}
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 main.post {
-                    searching = false
-                    searchFailed = true
+                    if (discoveryListener === this) {
+                        searching = false
+                        searchFailed = true
+                        discoveryListener = null
+                        devices.clear()
+                    }
                 }
             }
 
@@ -716,19 +726,29 @@ class NearbyManager(context: Context) {
         }
         discoveryListener = listener
         searching = true
-        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        try {
+            nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (e: Exception) {
+            discoveryListener = null
+            searching = false
+            searchFailed = true
+            devices.clear()
+        }
     }
 
     fun stopSearching() {
         searching = false
-        discoveryListener?.let {
+        val listener = discoveryListener
+        discoveryListener = null
+        if (listener != null) {
             try {
-                nsd.stopServiceDiscovery(it)
+                nsd.stopServiceDiscovery(listener)
             } catch (e: Exception) {
+                // Discovery may already have stopped or failed.
             }
         }
-        discoveryListener = null
         synchronized(resolveQueue) { resolveQueue.clear() }
+        resolving = false
     }
 
     @Suppress("DEPRECATION")
