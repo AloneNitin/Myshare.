@@ -501,18 +501,30 @@ class NearbyManager(context: Context) {
 
     private fun receiveFiles(s: Socket, input: DataInputStream, output: DataOutputStream) {
         val transferId = input.readUTF()
-        if (!transferId.matches(Regex("[a-f0-9]{64}"))) return
+        if (!transferId.matches(Regex("[a-f0-9]{64}"))) {
+            output.writeInt(0)
+            output.flush()
+            return
+        }
         val sender = clean(input.readUTF())
         val count = input.readInt()
-        if (count < 1 || count > MAX_FILES) return
+        if (count < 1 || count > MAX_FILES) {
+            output.writeInt(0)
+            output.flush()
+            return
+        }
         val names = ArrayList<String>()
         val sizes = ArrayList<Long>()
         var declaredTotal = 0L
         for (i in 0 until count) {
             names.add(safeName(input.readUTF()))
             val size = input.readLong()
-            if (size < 0L || size > MAX_FILE_BYTES) return
-            if (declaredTotal > MAX_TOTAL_BYTES - size) return
+            if (size < 0L || size > MAX_FILE_BYTES || declaredTotal > MAX_TOTAL_BYTES - size) {
+                // Reply immediately instead of leaving the sender waiting for its request timeout.
+                output.writeInt(0)
+                output.flush()
+                return
+            }
             declaredTotal += size
             sizes.add(size)
         }
