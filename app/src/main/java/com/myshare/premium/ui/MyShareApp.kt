@@ -147,62 +147,166 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(22.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            color = CyanColor,
-            fontSize = 30.sp
-        )
-        Text(
-            text = stringResource(R.string.home_tagline),
-            color = MutedColor,
-            fontSize = 14.sp
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    "MYSHARE",
+                    color = CyanColor,
+                    fontSize = 13.sp,
+                    letterSpacing = 2.sp
+                )
+                Text(
+                    "Share without limits.",
+                    color = Color.White,
+                    fontSize = 26.sp
+                )
+            }
+            Card(
+                shape = RoundedCornerShape(50.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Text(
+                    "PRIVATE  •  LOCAL",
+                    color = CyanColor,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             colors = CardDefaults.cardColors(containerColor = CardColor)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text("Share files at full quality", color = Color.White, fontSize = 20.sp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("YOUR FILES. YOUR DEVICES.", color = CyanColor, fontSize = 11.sp, letterSpacing = 1.4.sp)
                 Text(
-                    "Send photos, videos, documents and other files directly between nearby Android devices.",
+                    "Move memories\n at full quality.",
+                    color = Color.White,
+                    fontSize = 29.sp,
+                    lineHeight = 34.sp
+                )
+                Text(
+                    "Send photos, videos and documents directly to a nearby Android phone. No cloud upload required.",
                     color = MutedColor,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 18.dp)
+                    lineHeight = 21.sp
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Button(
                         onClick = onSend,
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.weight(1f).height(54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
                     ) {
                         Icon(Icons.Filled.Send, contentDescription = null)
-                        Spacer(Modifier.width(7.dp))
-                        Text(stringResource(R.string.home_send))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Send files")
                     }
                     Button(
                         onClick = onReceive,
-                        modifier = Modifier.weight(1f).height(52.dp),
+                        modifier = Modifier.weight(1f).height(54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null)
-                        Spacer(Modifier.width(7.dp))
-                        Text(stringResource(R.string.home_receive))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Receive")
                     }
                 }
             }
         }
-        Text("How to connect", color = Color.White, fontSize = 18.sp)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Card(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("01", color = VioletColor, fontSize = 12.sp)
+                    Text("Direct transfer", color = Color.White, fontSize = 14.sp)
+                    Text("Phone to phone", color = MutedColor, fontSize = 11.sp)
+                }
+            }
+            Card(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("02", color = CyanColor, fontSize = 12.sp)
+                    Text("Secure session", color = Color.White, fontSize = 14.sp)
+                    Text("Encrypted channel", color = MutedColor, fontSize = 11.sp)
+                }
+            }
+            Card(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("03", color = VioletColor, fontSize = 12.sp)
+                    Text("Full quality", color = Color.White, fontSize = 14.sp)
+                    Text("Original files", color = MutedColor, fontSize = 11.sp)
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("GET STARTED", color = CyanColor, fontSize = 12.sp, letterSpacing = 1.5.sp)
+            Text("Ready in a few steps", color = Color.White, fontSize = 20.sp)
+            listOf(
+                "Connect both phones to the same Wi-Fi network or hotspot.",
+                "Open Receive on the phone that will get the files.",
+                "Choose files on this phone and find the nearby device.",
+                "Approve the incoming request on the receiving phone."
+            ).forEachIndexed { index, instruction ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardColor)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            (index + 1).toString().padStart(2, '0'),
+                            color = CyanColor,
+                            fontSize = 14.sp
+                        )
+                        Text(instruction, color = MutedColor, fontSize = 13.sp, lineHeight = 19.sp)
+                    }
+                }
+            }
+        }
         Text(
-            "1. Connect both phones to the same Wi-Fi network or hotspot.\n2. Open Receive on one phone.\n3. Choose files on the other phone and find the receiver.\n4. The receiver must approve before files are saved.",
+            "MyShare keeps transfers on your local connection. Keep the receiving screen active while waiting for a transfer.",
             color = MutedColor,
-            fontSize = 14.sp,
-            lineHeight = 22.sp
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(bottom = 12.dp)
         )
     }
 }
