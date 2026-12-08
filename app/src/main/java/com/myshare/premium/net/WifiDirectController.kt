@@ -39,6 +39,8 @@ class WifiDirectController(context: Context) {
 
     private var selectedPeer: WifiP2pDevice? = null
     private var receiverRegistered = false
+    private val mainHandler = android.os.Handler(Looper.getMainLooper())
+    private var hostingTimeout: Runnable? = null
     @Volatile private var hostingRequested = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -115,15 +117,24 @@ class WifiDirectController(context: Context) {
         try {
             wifiManager.createGroup(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
-                    // createGroup() succeeding means the request was accepted, not that
-                    // Android has finished forming the group. requestConnectionInfo() is
-                    // the authoritative source for isGroupOwner/connected state.
+                    // createGroup() only accepts the request; Android forms the group asynchronously.
                     status.value = "Host group request accepted. Waiting for Wi-Fi Direct connection details…"
                     connectedHost.value = null
                     connected.value = false
                     isGroupOwner.value = false
+                    hostingTimeout?.let(mainHandler::removeCallbacks)
+                    val timeout = Runnable {
+                        if (hostingRequested && !connected.value) {
+                            hostingRequested = false
+                            status.value = "Wi-Fi Direct did not finish starting. Check Wi-Fi and try Receive again."
+                        }
+                    }
+                    hostingTimeout = timeout
+                    mainHandler.postDelayed(timeout, HOST_START_TIMEOUT_MS)
                 }
                 override fun onFailure(reason: Int) {
+                    hostingTimeout?.let(mainHandler::removeCallbacks)
+                    hostingTimeout = null
                     hostingRequested = false
                     status.value = "Could not create group (code $reason). Disconnect an old Wi-Fi Direct group and retry."
                 }
@@ -225,6 +236,8 @@ class WifiDirectController(context: Context) {
                     }
                     return@requestConnectionInfo
                 }
+                hostingTimeout?.let(mainHandler::removeCallbacks)
+                hostingTimeout = null
                 connected.value = true
                 isGroupOwner.value = info.isGroupOwner
                 if (info.isGroupOwner) {
@@ -258,7 +271,12 @@ class WifiDirectController(context: Context) {
             status.value = "Wi-Fi Direct is unavailable on this device."
             return
         }
-        if (!hasPermission()) return
+        if (!hasPermission()) {
+            status.value = "Allow Nearby devices permission first"
+            return
+        }
+        hostingTimeout?.let(mainHandler::removeCallbacks)
+        hostingTimeout = null
         try {
             wifiManager.removeGroup(wifiChannel, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
@@ -283,6 +301,7 @@ class WifiDirectController(context: Context) {
 
     companion object {
         const val PORT = 8988
+        private const val HOST_START_TIMEOUT_MS = 30_000L
     }
 }
 
