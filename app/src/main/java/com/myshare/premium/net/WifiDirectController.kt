@@ -53,6 +53,8 @@ class WifiDirectController(context: Context) {
                     if (state == WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
                         status.value = "Wi-Fi Direct enabled"
                     } else {
+                        hostingTimeout?.let(mainHandler::removeCallbacks)
+                        hostingTimeout = null
                         hostingRequested = false
                         connected.value = false
                         isGroupOwner.value = false
@@ -112,6 +114,8 @@ class WifiDirectController(context: Context) {
             status.value = "Wi-Fi Direct hosting is already starting or active."
             return
         }
+        hostingTimeout?.let(mainHandler::removeCallbacks)
+        hostingTimeout = null
         hostingRequested = true
         status.value = "Creating Wi-Fi Direct group…"
         try {
@@ -140,9 +144,13 @@ class WifiDirectController(context: Context) {
                 }
             })
         } catch (_: SecurityException) {
+            hostingTimeout?.let(mainHandler::removeCallbacks)
+            hostingTimeout = null
             hostingRequested = false
             status.value = "Nearby devices permission is required"
         } catch (_: RuntimeException) {
+            hostingTimeout?.let(mainHandler::removeCallbacks)
+            hostingTimeout = null
             hostingRequested = false
             status.value = "Wi-Fi Direct could not start. Check that Wi-Fi is enabled and try again."
         }
@@ -231,6 +239,8 @@ class WifiDirectController(context: Context) {
                     selectedPeer = null
                     // Once a previously formed group is actually lost, allow a clean retry.
                     if (wasConnected) {
+                        hostingTimeout?.let(mainHandler::removeCallbacks)
+                        hostingTimeout = null
                         hostingRequested = false
                         status.value = "Wi-Fi Direct group ended. Start Receive hosting again."
                     }
