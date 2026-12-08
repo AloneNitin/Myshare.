@@ -382,7 +382,20 @@ private fun SettingsScreen() {
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Settings", color = CyanColor, fontSize = 28.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "PERSONALISE YOUR SHARE EXPERIENCE",
+                color = MutedColor,
+                fontSize = 10.sp,
+                letterSpacing = 1.5.sp
+            )
+            Text("Settings", color = Color.White, fontSize = 29.sp)
+            Text(
+                "Manage your device, connection and security preferences.",
+                color = MutedColor,
+                fontSize = 13.sp
+            )
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
