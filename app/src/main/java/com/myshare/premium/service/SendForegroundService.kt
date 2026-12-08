@@ -39,7 +39,7 @@ class SendForegroundService : Service() {
                     ((it.doneBytes * 100L) / it.totalBytes).coerceIn(0L, 100L).toInt()
                 }
                 val message = if (progress != null && percent != null) {
-                    progress.fileName + " • " + percent + "% • " + formatRate(progress.bytesPerSec)
+                    "File " + (progress.index + 1) + "/" + progress.count + ": " + progress.fileName + " • " + percent + "% • " + formatRate(progress.bytesPerSec)
                 } else {
                     "Sending files…"
                 }
