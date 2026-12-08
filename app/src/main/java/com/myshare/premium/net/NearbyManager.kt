@@ -629,6 +629,7 @@ class NearbyManager(context: Context) {
             try {
                 for (i in 0 until count) {
                     val part = partialFiles[i]
+                    val alreadySaved = resumeStore.isCompleted(part, sizes[i])
                     val digest = resumeStore.digestExisting(part)
                     var verified = false
                     var savedOk = false
@@ -661,12 +662,19 @@ class NearbyManager(context: Context) {
                     verified = MessageDigest.isEqual(theirs, digest.digest()) && part.length() == sizes[i]
                     if (!verified) resumeStore.remove(part)
                     var saveFailure: Exception? = null
-                    if (verified) {
+                    if (verified && alreadySaved) {
+                        // This file was committed during an earlier attempt of this batch.
+                        // Verify it again, acknowledge it, and do not create a duplicate.
+                        savedOk = true
+                    } else if (verified) {
                         var sink: Sink? = null
                         try {
                             sink = openSink(names[i])
                             resumeStore.copyTo(part, sink.stream)
                             sink.finish(true)
+                            // Keep the verified bytes plus this marker until the whole
+                            // batch succeeds, so retries can skip already-saved files.
+                            resumeStore.markCompleted(part)
                             savedOk = true
                         } catch (e: Exception) {
                             saveFailure = e
@@ -698,11 +706,13 @@ class NearbyManager(context: Context) {
                         record("received", sender, names, total, result, start)
                         return
                     }
-                    resumeStore.remove(part)
                     saved++
+                    // Keep completed staging data until every file in this batch is saved.
+                    // A later interruption can then resume without creating duplicates.
                     // Keep the visible count accurate if a later file in this batch fails.
                     main.post { receiveSavedCount = saved }
                 }
+                partialFiles.forEach(resumeStore::remove)
                 main.post {
                     receiveProgress = null
                     receiveSavedCount = saved
