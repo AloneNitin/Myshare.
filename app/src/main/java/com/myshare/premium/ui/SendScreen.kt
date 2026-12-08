@@ -111,10 +111,23 @@ fun SendScreen(onBack: () -> Unit) {
                 }
 
                 Text(
+                    "CHOOSE WHAT TO SHARE",
+                    color = MutedColor,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
                     text = stringResource(R.string.send_title),
-                    color = CyanColor,
-                    fontSize = 26.sp,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 28.sp,
+                    modifier = Modifier.padding(top = 3.dp, bottom = 6.dp)
+                )
+                Text(
+                    "Photos, videos and documents stay in their original quality.",
+                    color = MutedColor,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
 
                 Button(
