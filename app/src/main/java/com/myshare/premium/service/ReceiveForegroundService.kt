@@ -8,12 +8,46 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.myshare.premium.MainActivity
 import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.net.WifiDirectHolder
+import com.myshare.premium.net.Outcome
 
 class ReceiveForegroundService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastNotificationText: String? = null
+
+    private val monitor = object : Runnable {
+        override fun run() {
+            val manager = NearbyHolder.get(applicationContext)
+            val request = manager.incomingRequest
+            val progress = manager.receiveProgress
+            val message = when {
+                request != null -> "Request from ${request.senderName} • waiting for approval"
+                progress != null -> {
+                    val percent = if (progress.totalBytes > 0L) {
+                        ((progress.doneBytes * 100L) / progress.totalBytes).coerceIn(0L, 100L)
+                    } else 0L
+                    "${progress.fileName} • $percent% • ${formatRate(progress.bytesPerSec)}"
+                }
+                manager.receiveOutcome == Outcome.DONE ->
+                    "Received ${manager.receiveSavedCount} file(s) successfully."
+                else -> "Nearby devices can send files while receiving is active."
+            }
+            val title = if (progress != null) "Receiving with MyShare" else "MyShare is ready to receive"
+            if (message != lastNotificationText) {
+                lastNotificationText = message
+                getSystemService(NotificationManager::class.java).notify(
+                    NOTIFICATION_ID,
+                    buildNotification(title, message)
+                )
+            }
+            handler.postDelayed(this, 700L)
+        }
+    }
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
@@ -24,7 +58,9 @@ class ReceiveForegroundService : Service() {
             stopReceivingAndSelf()
             return START_NOT_STICKY
         }
+        lastNotificationText = null
         val notification = buildNotification()
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
@@ -32,10 +68,13 @@ class ReceiveForegroundService : Service() {
         }
         NearbyHolder.get(applicationContext).startReceiving()
         WifiDirectHolder.get(applicationContext).startHosting()
+        handler.removeCallbacks(monitor)
+        handler.post(monitor)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(monitor)
         NearbyHolder.get(applicationContext).stopReceiving()
         WifiDirectHolder.get(applicationContext).disconnect()
         super.onDestroy()
@@ -44,13 +83,14 @@ class ReceiveForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun stopReceivingAndSelf() {
+        handler.removeCallbacks(monitor)
         NearbyHolder.get(applicationContext).stopReceiving()
         WifiDirectHolder.get(applicationContext).disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(title: String = "MyShare is ready to receive", message: String = "Nearby devices can send files while receiving is active."): Notification {
         val openApp = PendingIntent.getActivity(
             this, 1, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -66,12 +106,17 @@ class ReceiveForegroundService : Service() {
             Notification.Builder(this)
         }
         return builder.setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("MyShare is ready to receive")
-            .setContentText("Nearby devices can send files while receiving is active.")
+            .setContentTitle(title)
+            .setContentText(message)
             .setContentIntent(openApp)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
             .build()
+    }
+
+    private fun formatRate(bytesPerSecond: Long): String {
+        val kb = bytesPerSecond / 1024L
+        return if (kb >= 1024L) "${kb / 1024L} MB/s" else "${kb} KB/s"
     }
 
     private fun createNotificationChannel() {
