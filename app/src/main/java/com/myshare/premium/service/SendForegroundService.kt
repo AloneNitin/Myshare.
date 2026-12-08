@@ -21,16 +21,32 @@ import java.net.InetAddress
 class SendForegroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var monitoring = false
+    private var transferActive = false
+    private var lastNotificationText: String? = null
 
     private val monitor = object : Runnable {
         override fun run() {
             val manager = NearbyHolder.get(applicationContext)
             if (!manager.transferring) {
+                transferActive = false
                 updateNotification("Transfer finished. Open MyShare to see the result.")
                 monitoring = false
                 stopForeground(STOP_FOREGROUND_DETACH)
                 stopSelf()
             } else {
+                val progress = manager.sendProgress
+                val percent = progress?.takeIf { it.totalBytes > 0L }?.let {
+                    ((it.doneBytes * 100L) / it.totalBytes).coerceIn(0L, 100L).toInt()
+                }
+                val message = if (progress != null && percent != null) {
+                    progress.fileName + " • " + percent + "% • " + formatRate(progress.bytesPerSec)
+                } else {
+                    "Sending files…"
+                }
+                if (message != lastNotificationText) {
+                    lastNotificationText = message
+                    updateNotification(message, percent)
+                }
                 handler.postDelayed(this, 700L)
             }
         }
@@ -51,6 +67,7 @@ class SendForegroundService : Service() {
             return START_NOT_STICKY
         }
 
+        transferActive = true
         startAsForeground("Preparing file transfer…")
         if (intent?.action != ACTION_SEND) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -74,12 +91,14 @@ class SendForegroundService : Service() {
             val device = NearbyDevice(name, InetAddress.getByName(address), port)
             val files = uris.indices.map { i -> SendItem(uris[i], names[i], sizes[i]) }
             NearbyHolder.get(applicationContext).sendFiles(device, files)
-            updateNotification("Sending files to $name…")
+            lastNotificationText = "Sending files to $name…"
+            updateNotification(lastNotificationText!!)
             if (!monitoring) {
                 monitoring = true
                 handler.post(monitor)
             }
         } catch (e: Exception) {
+            transferActive = false
             updateNotification("Could not start transfer. Open MyShare and try again.")
             stopForeground(STOP_FOREGROUND_DETACH)
             stopSelf()
@@ -103,11 +122,25 @@ class SendForegroundService : Service() {
         }
     }
 
-    private fun updateNotification(message: String) {
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    private fun updateNotification(message: String, progress: Int? = null) {
+        getSystemService(NotificationManager::class.java).notify(
+            NOTIFICATION_ID,
+            buildNotification(message, progress)
+        )
     }
 
-    private fun buildNotification(message: String): Notification {
+    private fun formatRate(bytesPerSecond: Long): String {
+        val units = arrayOf("B/s", "KB/s", "MB/s", "GB/s")
+        var value = bytesPerSecond.coerceAtLeast(0L).toDouble()
+        var unit = 0
+        while (value >= 1024.0 && unit < units.lastIndex) {
+            value /= 1024.0
+            unit++
+        }
+        return String.format(java.util.Locale.US, "%.1f %s", value, units[unit])
+    }
+
+    private fun buildNotification(message: String, progress: Int? = null): Notification {
         val openApp = PendingIntent.getActivity(
             this, 11, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -126,7 +159,8 @@ class SendForegroundService : Service() {
             .setContentTitle("MyShare file transfer")
             .setContentText(message)
             .setContentIntent(openApp)
-            .setOngoing(message.contains("Preparing") || message.contains("Sending"))
+            .setOngoing(transferActive)
+            .apply { if (progress != null) setProgress(100, progress, false) }
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", stop)
             .build()
     }
