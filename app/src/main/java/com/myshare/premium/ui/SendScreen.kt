@@ -24,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myshare.premium.R
+import com.myshare.premium.net.NearbyHolder
 import com.myshare.premium.ui.theme.CardColor
 import com.myshare.premium.ui.theme.CyanColor
 import com.myshare.premium.ui.theme.MutedColor
@@ -59,6 +61,11 @@ fun queryFile(context: Context, uri: Uri): PickedFile {
 fun SendScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var files by remember { mutableStateOf(listOf<PickedFile>()) }
+    val nearbyManager = remember { NearbyHolder.get(context) }
+
+    DisposableEffect(nearbyManager) {
+        onDispose { nearbyManager.stopSearching() }
+    }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
