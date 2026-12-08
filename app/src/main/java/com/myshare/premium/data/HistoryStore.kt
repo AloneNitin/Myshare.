@@ -85,6 +85,15 @@ object HistoryStore {
                         fileNames = names.ifEmpty { listOf(firstName) }
                     )
                 } catch (_: Exception) { null }
+            }.let { parsed ->
+                // Repair duplicate timestamps written by older app versions too,
+                // so every displayed row has a stable, unique Compose key.
+                val usedTimes = mutableListOf<Long>()
+                parsed.map { entry ->
+                    val timestamp = uniqueHistoryTimestamp(entry.time, usedTimes)
+                    usedTimes.add(timestamp)
+                    entry.copy(time = timestamp)
+                }
             }.sortedByDescending { it.time }
         } catch (_: Exception) { emptyList() }
     }
