@@ -36,14 +36,38 @@ internal class TransferResumeStore(context: Context) {
     }
 
     fun validOffset(file: File, expectedSize: Long): Long {
-        if (!file.exists()) return 0L
+        if (!file.exists()) {
+            completionMarker(file).delete()
+            return 0L
+        }
         val offset = validatedOffset(file.length(), expectedSize)
         if (offset == null) {
-            file.delete()
+            remove(file)
             return 0L
         }
         return offset
     }
+
+    /**
+     * A completed file stays in staging until every file in its batch is saved.
+     * This prevents a retry after a later-file interruption from saving duplicates.
+     */
+    fun isCompleted(file: File, expectedSize: Long): Boolean =
+        file.isFile && file.length() == expectedSize && completionMarker(file).isFile
+
+    fun markCompleted(file: File) {
+        if (file.parentFile?.canonicalFile != directory.canonicalFile) {
+            throw IOException("Invalid transfer resume file location")
+        }
+        val marker = completionMarker(file)
+        FileOutputStream(marker).use { output ->
+            output.write(1)
+            output.fd.sync()
+        }
+    }
+
+    private fun completionMarker(file: File): File =
+        File(file.parentFile, file.name + ".done")
 
     internal companion object {
         /**
@@ -95,6 +119,7 @@ internal class TransferResumeStore(context: Context) {
         // Cleanup is best-effort: a verified, saved file must remain successful
         // even if the OS temporarily refuses to remove its staging file.
         if (file.exists()) file.delete()
+        completionMarker(file).delete()
     }
 
 }
