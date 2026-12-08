@@ -19,6 +19,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +151,7 @@ fun HistoryScreen() {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(visibleEntries) { entry ->
+                items(visibleEntries, key = { it.time }) { entry ->
                     HistoryRow(
                         entry = entry,
                         expanded = expandedTime == entry.time,
@@ -200,9 +201,18 @@ private fun HistoryRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = Color.White, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text(stringResource(statusText(entry.status)),
-                    color = if (entry.status == "DONE") CyanColor else MutedColor,
-                    fontSize = 12.sp)
+                Surface(
+                    color = if (entry.status == "DONE") CyanColor.copy(alpha = 0.13f)
+                    else MutedColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50.dp)
+                ) {
+                    Text(
+                        stringResource(statusText(entry.status)),
+                        color = if (entry.status == "DONE") CyanColor else MutedColor,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
             Text(who, color = MutedColor, fontSize = 13.sp)
             Text(
