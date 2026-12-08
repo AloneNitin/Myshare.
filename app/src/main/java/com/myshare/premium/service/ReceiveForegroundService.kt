@@ -31,13 +31,28 @@ class ReceiveForegroundService : Service() {
                     val percent = if (progress.totalBytes > 0L) {
                         ((progress.doneBytes * 100L) / progress.totalBytes).coerceIn(0L, 100L)
                     } else 0L
-                    "${progress.fileName} • $percent% • ${formatRate(progress.bytesPerSec)}"
+                    "File ${progress.index + 1}/${progress.count}: ${progress.fileName} • $percent% • ${formatRate(progress.bytesPerSec)}"
                 }
                 manager.receiveOutcome == Outcome.DONE ->
                     "Received ${manager.receiveSavedCount} file(s) successfully."
+                manager.receiveOutcome == Outcome.VERIFY_FAILED ->
+                    "A file failed its integrity check. Please retry."
+                manager.receiveOutcome == Outcome.REJECTED ->
+                    "The incoming transfer was declined."
+                manager.receiveOutcome == Outcome.CANCELLED ->
+                    "The incoming transfer was cancelled."
+                manager.receiveOutcome == Outcome.BUSY ->
+                    "Another transfer is already active."
+                manager.receiveOutcome == Outcome.FAILED ->
+                    "Receiving failed. Reopen MyShare and try again."
                 else -> "Nearby devices can send files while receiving is active."
             }
-            val title = if (progress != null) "Receiving with MyShare" else "MyShare is ready to receive"
+            val title = when {
+                progress != null -> "Receiving with MyShare"
+                manager.receiveOutcome == Outcome.DONE -> "MyShare receive complete"
+                manager.receiveOutcome == Outcome.FAILED || manager.receiveOutcome == Outcome.VERIFY_FAILED -> "MyShare receive failed"
+                else -> "MyShare is ready to receive"
+            }
             if (message != lastNotificationText) {
                 lastNotificationText = message
                 getSystemService(NotificationManager::class.java).notify(
