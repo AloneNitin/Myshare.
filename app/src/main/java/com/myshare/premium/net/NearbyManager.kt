@@ -241,6 +241,8 @@ class NearbyManager(context: Context) {
     var sendOutcome by mutableStateOf(Outcome.NONE)
         private set
 
+    // Prevent delayed failures from an old receiver thread changing a newer session's UI.
+    @Volatile private var receiveGeneration = 0L
     @Volatile
     private var server: ServerSocket? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
@@ -310,6 +312,7 @@ class NearbyManager(context: Context) {
 
     fun startReceiving() {
         if (receiving) return
+        val generation = ++receiveGeneration
         cancelled = false
         receiving = true
         receiveReady = false
@@ -349,12 +352,15 @@ class NearbyManager(context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                if (receiving && server === mine) {
+                if (receiving && receiveGeneration == generation) {
                     main.post {
-                        receiving = false
-                        receiveReady = false
-                        receiveFailed = true
-                        receiveError = e.message?.take(160) ?: "Could not start the receiving service"
+                        // The receiver may have been stopped and restarted before this runs.
+                        if (receiveGeneration == generation && receiving) {
+                            receiving = false
+                            receiveReady = false
+                            receiveFailed = true
+                            receiveError = e.message?.take(160) ?: "Could not start the receiving service"
+                        }
                     }
                 }
             } finally {
@@ -365,6 +371,7 @@ class NearbyManager(context: Context) {
     }
 
     fun stopReceiving() {
+        ++receiveGeneration
         synchronized(lock) {
             receiving = false
             cancelled = true
