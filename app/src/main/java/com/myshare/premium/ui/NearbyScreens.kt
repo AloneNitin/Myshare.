@@ -319,41 +319,52 @@ fun ReceiveScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.send_back), color = CyanColor)
         }
         Text(
-            text = stringResource(R.string.receive_title),
-            color = CyanColor,
-            fontSize = 26.sp,
-            modifier = Modifier.padding(vertical = 8.dp)
-        )
-        Text(
-            text = stringResource(R.string.receive_name, manager.deviceName),
-            color = Color.White,
-            fontSize = 16.sp
-        )
-        Text(
-            text = when {
-                manager.receiveFailed -> "Receiver failed to start"
-                manager.receiveReady -> "Ready to receive files"
-                manager.receiving -> "Starting receiver… please wait"
-                else -> "Receiving is stopped"
-            },
-            color = if (manager.receiveReady) CyanColor else MutedColor,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-        manager.receiveError?.let { error ->
-            Text(
-                text = error,
-                color = MutedColor,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        }
-        Text(
-            text = "Wi-Fi Direct: ${wifiDirect.status.value}",
+            "RECEIVE PRIVATELY",
             color = MutedColor,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 6.dp)
+            fontSize = 11.sp,
+            letterSpacing = 1.5.sp,
+            modifier = Modifier.padding(top = 4.dp)
         )
+        Text(
+            text = stringResource(R.string.receive_title),
+            color = Color.White,
+            fontSize = 28.sp,
+            modifier = Modifier.padding(top = 3.dp, bottom = 12.dp)
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = CardColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.receive_name, manager.deviceName),
+                    color = Color.White,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = when {
+                        manager.receiveFailed -> "Receiver failed to start"
+                        manager.receiveReady -> "Ready to receive files"
+                        manager.receiving -> "Starting receiver… please wait"
+                        else -> "Receiving is stopped"
+                    },
+                    color = if (manager.receiveReady) CyanColor else MutedColor,
+                    fontSize = 14.sp
+                )
+                manager.receiveError?.let { error ->
+                    Text(text = error, color = MutedColor, fontSize = 13.sp)
+                }
+                Text(
+                    text = "Wi-Fi Direct: ${wifiDirect.status.value}",
+                    color = MutedColor,
+                    fontSize = 12.sp
+                )
+            }
+        }
         manager.incoming?.let { peer ->
             Text(
                 text = "Connection check from $peer. This is not a file request. The sender must select files and tap this phone to send them.",
