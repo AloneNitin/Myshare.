@@ -90,7 +90,7 @@ object HistoryStore {
                 // so every displayed row has a stable, unique Compose key.
                 val usedTimes = mutableListOf<Long>()
                 parsed.map { entry ->
-                    val timestamp = uniqueHistoryTimestamp(entry.time, usedTimes)
+                    val timestamp = uniqueHistoryTimestampPreservingOrder(entry.time, usedTimes)
                     usedTimes.add(timestamp)
                     entry.copy(time = timestamp)
                 }
@@ -131,6 +131,16 @@ internal fun uniqueHistoryTimestamp(requested: Long, existing: List<Long>): Long
         else if (latest < Long.MAX_VALUE) latest + 1L else requested
     while (candidate in used) {
         candidate = if (candidate == Long.MAX_VALUE) Long.MIN_VALUE else candidate + 1L
+    }
+    return candidate
+}
+
+/** Resolve legacy duplicate timestamps without moving an older row ahead of newer rows. */
+internal fun uniqueHistoryTimestampPreservingOrder(requested: Long, existing: List<Long>): Long {
+    val used = existing.toHashSet()
+    var candidate = requested
+    while (candidate in used) {
+        candidate = if (candidate == Long.MIN_VALUE) Long.MAX_VALUE else candidate - 1L
     }
     return candidate
 }
