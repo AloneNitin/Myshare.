@@ -28,9 +28,13 @@ object HistoryStore {
 
     fun add(context: Context, entry: HistoryEntry) {
         synchronized(lock) {
+            val previous = read(context)
+            // HistoryScreen uses time as its stable LazyColumn key. Ensure two
+            // transfers recorded in the same millisecond never create duplicate keys.
+            val timestamp = uniqueHistoryTimestamp(entry.time, previous.map { it.time })
             val list = ArrayList<HistoryEntry>()
-            list.add(entry)
-            list.addAll(read(context))
+            list.add(entry.copy(time = timestamp))
+            list.addAll(previous)
             write(context, list.take(MAX))
         }
     }
@@ -104,4 +108,20 @@ object HistoryStore {
         }
         prefs(context).edit().putString(KEY, array.toString()).apply()
     }
+}
+
+
+/**
+ * Give every history row a unique, increasing timestamp. The fallback loop
+ * also handles imported/legacy records that already contain duplicate times.
+ */
+internal fun uniqueHistoryTimestamp(requested: Long, existing: List<Long>): Long {
+    val used = existing.toHashSet()
+    val latest = existing.maxOrNull()
+    var candidate = if (latest == null || requested > latest) requested
+        else if (latest < Long.MAX_VALUE) latest + 1L else requested
+    while (candidate in used) {
+        candidate = if (candidate == Long.MAX_VALUE) Long.MIN_VALUE else candidate + 1L
+    }
+    return candidate
 }
