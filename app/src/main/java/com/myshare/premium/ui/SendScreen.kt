@@ -78,97 +78,106 @@ fun SendScreen(onBack: () -> Unit) {
 
     val totalText = Formatter.formatFileSize(context, files.sumOf { it.size })
 
-    Column(
+    // Keep the entire send workflow in one lazy scroll container. Previously only
+    // the selected-file list scrolled, leaving device discovery and send controls
+    // below the viewport on shorter phones.
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            TextButton(onClick = onBack) {
-                Text(stringResource(R.string.send_back), color = CyanColor)
-            }
-            if (files.isNotEmpty()) {
-                TextButton(onClick = { files = emptyList() }) {
-                    Text(stringResource(R.string.send_clear), color = MutedColor)
-                }
-            }
-        }
-
-        Text(
-            text = stringResource(R.string.send_title),
-            color = CyanColor,
-            fontSize = 26.sp,
-            modifier = Modifier.padding(vertical = 8.dp)
-        )
-
-        Button(
-            onClick = { launcher.launch(arrayOf("*/*")) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
-        ) {
-            Text(stringResource(R.string.send_choose))
-        }
-
-        Text(
-            text = if (files.isEmpty()) {
-                stringResource(R.string.send_empty)
-            } else {
-                stringResource(R.string.send_selected, files.size, totalText)
-            },
-            color = MutedColor,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(files) { file ->
-                Card(
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = CardColor)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = file.name,
-                                color = androidx.compose.ui.graphics.Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                files = files.filterNot { it.uri == file.uri }
-                            }) {
-                                Text("Remove", color = MutedColor, fontSize = 12.sp)
-                            }
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(R.string.send_back), color = CyanColor)
+                    }
+                    if (files.isNotEmpty()) {
+                        TextButton(onClick = { files = emptyList() }) {
+                            Text(stringResource(R.string.send_clear), color = MutedColor)
                         }
-                        Text(
-                            text = Formatter.formatFileSize(context, file.size),
-                            color = MutedColor,
-                            fontSize = 12.sp
-                        )
                     }
                 }
+
+                Text(
+                    text = stringResource(R.string.send_title),
+                    color = CyanColor,
+                    fontSize = 26.sp,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                Button(
+                    onClick = { launcher.launch(arrayOf("*/*")) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
+                ) {
+                    Text(stringResource(R.string.send_choose))
+                }
+
+                Text(
+                    text = if (files.isEmpty()) {
+                        stringResource(R.string.send_empty)
+                    } else {
+                        stringResource(R.string.send_selected, files.size, totalText)
+                    },
+                    color = MutedColor,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
             }
         }
-        NearbyDevicesSection(files)
-        Text(
-            text = stringResource(R.string.send_note),
-            color = MutedColor,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 8.dp)
-        )
+
+        items(files, key = { it.uri.toString() }) { file ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = file.name,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            files = files.filterNot { it.uri == file.uri }
+                        }) {
+                            Text("Remove", color = MutedColor, fontSize = 12.sp)
+                        }
+                    }
+                    Text(
+                        text = Formatter.formatFileSize(context, file.size),
+                        color = MutedColor,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        item {
+            NearbyDevicesSection(files)
+        }
+
+        item {
+            Text(
+                text = stringResource(R.string.send_note),
+                color = MutedColor,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 20.dp, top = 4.dp)
+            )
+        }
     }
 }
