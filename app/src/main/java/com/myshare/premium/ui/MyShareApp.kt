@@ -163,7 +163,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                     letterSpacing = 2.sp
                 )
                 Text(
-                    "Share without limits.",
+                    "Share at full quality.",
                     color = Color.White,
                     fontSize = 26.sp
                 )
@@ -194,7 +194,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
             ) {
                 Text("YOUR FILES. YOUR DEVICES.", color = CyanColor, fontSize = 11.sp, letterSpacing = 1.4.sp)
                 Text(
-                    "Move memories\n at full quality.",
+                    "Move memories\nat full quality.",
                     color = Color.White,
                     fontSize = 29.sp,
                     lineHeight = 34.sp
