@@ -140,12 +140,34 @@ fun HistoryScreen() {
         }
 
         if (visibleEntries.isEmpty()) {
-            Text(
-                text = if (entries.isEmpty()) stringResource(R.string.history_empty)
-                else stringResource(R.string.history_no_matches),
-                color = MutedColor, fontSize = 14.sp,
-                modifier = Modifier.padding(top = 12.dp)
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (entries.isEmpty()) "YOUR ACTIVITY" else "NO MATCHES",
+                        color = CyanColor,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        text = if (entries.isEmpty()) stringResource(R.string.history_empty)
+                        else stringResource(R.string.history_no_matches),
+                        color = Color.White,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Completed and interrupted transfers will be listed here.",
+                        color = MutedColor,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
