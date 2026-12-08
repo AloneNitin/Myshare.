@@ -177,6 +177,8 @@ class WifiDirectController(context: Context) {
             requestPeers()
         } catch (_: SecurityException) {
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            status.value = "Wi-Fi Direct search could not start. Check Wi-Fi and try again."
         }
     }
 
@@ -192,6 +194,8 @@ class WifiDirectController(context: Context) {
             }
         } catch (_: SecurityException) {
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            status.value = "Could not read nearby Wi-Fi Direct devices. Try searching again."
         }
     }
 
@@ -219,6 +223,8 @@ class WifiDirectController(context: Context) {
             })
         } catch (_: SecurityException) {
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            status.value = "Wi-Fi Direct connection could not start. Check both devices and retry."
         }
     }
 
@@ -267,6 +273,8 @@ class WifiDirectController(context: Context) {
             }
         } catch (_: SecurityException) {
             status.value = "Nearby devices permission is required"
+        } catch (_: RuntimeException) {
+            status.value = "Could not read Wi-Fi Direct connection details. Try again."
         }
     }
 
