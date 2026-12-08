@@ -20,7 +20,7 @@ internal class TransferResumeStore(context: Context) {
         // Remove abandoned partials so repeated interrupted transfers cannot fill app storage forever.
         val expiry = System.currentTimeMillis() - PARTIAL_RETENTION_MS
         listFiles()?.forEach { file ->
-            if (file.isFile && file.name.endsWith(".part") && file.lastModified() < expiry) {
+            if (file.isFile && (file.name.endsWith(".part") || file.name.endsWith(".part.done")) && file.lastModified() < expiry) {
                 file.delete()
             }
         }
@@ -53,7 +53,9 @@ internal class TransferResumeStore(context: Context) {
      * This prevents a retry after a later-file interruption from saving duplicates.
      */
     fun isCompleted(file: File, expectedSize: Long): Boolean =
-        file.isFile && file.length() == expectedSize && completionMarker(file).isFile
+        file.isFile && file.length() == expectedSize && completionMarker(file).let { marker ->
+            marker.isFile && marker.length() == 1L && FileInputStream(marker).use { it.read() == 1 && it.read() == -1 }
+        }
 
     fun markCompleted(file: File) {
         if (file.parentFile?.canonicalFile != directory.canonicalFile) {
