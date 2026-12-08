@@ -411,9 +411,11 @@ class NearbyManager(context: Context) {
         info.setPort(port)
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                // Ignore a late callback from a registration that has already been replaced.
+                if (registrationListener !== this) return
                 ownServiceName = serviceInfo.serviceName
                 main.post {
-                    if (receiving) {
+                    if (registrationListener === this && receiving) {
                         receiveReady = true
                         receiveFailed = false
                         receiveError = null
@@ -423,6 +425,10 @@ class NearbyManager(context: Context) {
 
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                 main.post {
+                    // An old registration failure must not shut down a newer Receive session.
+                    if (registrationListener !== this) return@post
+                    registrationListener = null
+                    ownServiceName = null
                     receiving = false
                     receiveReady = false
                     receiveFailed = true
