@@ -29,7 +29,16 @@ class SendForegroundService : Service() {
             val manager = NearbyHolder.get(applicationContext)
             if (!manager.transferring) {
                 transferActive = false
-                updateNotification("Transfer finished. Open MyShare to see the result.")
+                val outcomeMessage = when (manager.sendOutcome) {
+                    com.myshare.premium.net.Outcome.DONE -> "Files sent successfully."
+                    com.myshare.premium.net.Outcome.VERIFY_FAILED -> "Receiver could not verify a file. Please retry."
+                    com.myshare.premium.net.Outcome.CANCELLED -> "Transfer cancelled."
+                    com.myshare.premium.net.Outcome.BUSY -> "Receiver is busy. Try again shortly."
+                    com.myshare.premium.net.Outcome.FAILED -> "Transfer failed. Open MyShare for details."
+                    com.myshare.premium.net.Outcome.REJECTED -> "Transfer was declined by the receiver."
+                    com.myshare.premium.net.Outcome.NONE -> "Transfer stopped. Open MyShare for details."
+                }
+                updateNotification(outcomeMessage)
                 monitoring = false
                 stopForeground(STOP_FOREGROUND_DETACH)
                 stopSelf()
