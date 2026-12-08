@@ -23,7 +23,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -109,12 +108,6 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
     val manager = remember { NearbyHolder.get(context) }
     val wifiDirect = remember { WifiDirectHolder.get(context) }
     val items = files.map { SendItem(it.uri, it.name, it.size) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            manager.stopSearching()
-        }
-    }
 
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Button(
