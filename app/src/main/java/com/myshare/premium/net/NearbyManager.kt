@@ -673,7 +673,15 @@ class NearbyManager(context: Context) {
                             try { sink?.finish(false) } catch (_: Exception) {}
                         }
                     }
-                    output.writeBoolean(savedOk)
+                    // ACK codes distinguish integrity failure from a verified file that
+                    // could not be committed to device storage.
+                    output.writeInt(
+                        when {
+                            savedOk -> ACK_SAVED
+                            verified -> ACK_SAVE_FAILED
+                            else -> ACK_VERIFY_FAILED
+                        }
+                    )
                     output.flush()
                     if (!savedOk) {
                         val result = if (verified) Outcome.FAILED else Outcome.VERIFY_FAILED
@@ -1171,10 +1179,17 @@ class NearbyManager(context: Context) {
                         }
                         output.write(digest.digest())
                         output.flush()
-                        val verified = input.readBoolean()
-                        if (!verified) {
-                            outcome = Outcome.VERIFY_FAILED
-                            return@outer
+                        when (input.readInt()) {
+                            ACK_SAVED -> Unit
+                            ACK_VERIFY_FAILED -> {
+                                outcome = Outcome.VERIFY_FAILED
+                                return@outer
+                            }
+                            ACK_SAVE_FAILED -> {
+                                outcome = Outcome.FAILED
+                                return@outer
+                            }
+                            else -> throw IOException("Receiver returned an unknown file acknowledgement")
                         }
                     }
                     outcome = Outcome.DONE
@@ -1252,5 +1267,8 @@ class NearbyManager(context: Context) {
         const val BUFFER = 64 * 1024
         const val IO_TIMEOUT_MS = 30000
         const val REQUEST_WAIT_SECONDS = 60L
+        private const val ACK_SAVED = 1
+        private const val ACK_VERIFY_FAILED = 0
+        private const val ACK_SAVE_FAILED = 2
     }
 }
