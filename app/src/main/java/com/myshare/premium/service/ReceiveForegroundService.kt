@@ -26,6 +26,7 @@ class ReceiveForegroundService : Service() {
             val request = manager.incomingRequest
             val progress = manager.receiveProgress
             val message = when {
+                manager.receiveFailed -> manager.receiveError ?: "Could not start receiving. Open MyShare and try again."
                 request != null -> "Request from ${request.senderName} • waiting for approval"
                 progress != null -> {
                     val percent = if (progress.totalBytes > 0L) {
@@ -48,6 +49,7 @@ class ReceiveForegroundService : Service() {
                 else -> "Nearby devices can send files while receiving is active."
             }
             val title = when {
+                manager.receiveFailed -> "MyShare could not start receiving"
                 progress != null -> "Receiving with MyShare"
                 manager.receiveOutcome == Outcome.DONE -> "MyShare receive complete"
                 manager.receiveOutcome == Outcome.FAILED || manager.receiveOutcome == Outcome.VERIFY_FAILED -> "MyShare receive failed"
