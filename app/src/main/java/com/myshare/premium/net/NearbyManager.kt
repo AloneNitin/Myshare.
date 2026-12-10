@@ -245,6 +245,7 @@ class NearbyManager(context: Context) {
     @Volatile private var receiveGeneration = 0L
     @Volatile
     private var server: ServerSocket? = null
+    @Volatile
     private var registrationListener: NsdManager.RegistrationListener? = null
     @Volatile
     private var ownServiceName: String? = null
