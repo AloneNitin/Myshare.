@@ -23,6 +23,23 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("MYSHARE_KEYSTORE_PATH")
+            storeFile = keystorePath?.let { file(it) }
+            storePassword = System.getenv("MYSHARE_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("MYSHARE_KEY_ALIAS")
+            keyPassword = System.getenv("MYSHARE_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures {
         compose = true
     }
