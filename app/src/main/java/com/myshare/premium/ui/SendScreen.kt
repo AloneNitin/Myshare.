@@ -188,6 +188,10 @@ fun SendScreen(onBack: () -> Unit) {
         }
 
         item {
+            SecurePairingCard(nearbyManager)
+        }
+
+        item {
             NearbyDevicesSection(files)
         }
 
