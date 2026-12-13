@@ -8,6 +8,7 @@ import android.util.Base64
 import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -78,8 +79,29 @@ class NearbyManager(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val nsd = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     private val main = Handler(Looper.getMainLooper())
     private val lock = Any()
+    @Volatile private var multicastLock: WifiManager.MulticastLock? = null
+
+    // Android filters multicast packets unless an app holds this lock. NSD uses
+    // mDNS multicast, so hold it only while advertising or searching for peers.
+    private fun updateMulticastLock() {
+        val shouldHold = receiving || searching
+        synchronized(lock) {
+            try {
+                val current = multicastLock ?: wifiManager?.createMulticastLock("MyShare:nsd-discovery")?.also {
+                    it.setReferenceCounted(false)
+                    multicastLock = it
+                } ?: return
+                if (shouldHold && !current.isHeld) current.acquire()
+                else if (!shouldHold && current.isHeld) current.release()
+            } catch (_: Exception) {
+                // Discovery still gets a chance to work on Android builds that
+                // manage NSD multicast internally or restrict multicast locks.
+            }
+        }
+    }
     // Bound concurrent inbound client handlers to avoid unbounded thread creation.
     private val clientSlots = Semaphore(MAX_CLIENT_HANDLERS)
 
@@ -318,6 +340,7 @@ class NearbyManager(context: Context) {
         val generation = ++receiveGeneration
         cancelled = false
         receiving = true
+        updateMulticastLock()
         receiveReady = false
         receiveError = null
         receiveFailed = false
@@ -360,6 +383,7 @@ class NearbyManager(context: Context) {
                         // The receiver may have been stopped and restarted before this runs.
                         if (receiveGeneration == generation && receiving) {
                             receiving = false
+                            updateMulticastLock()
                             receiveReady = false
                             receiveFailed = true
                             receiveError = e.message?.take(160) ?: "Could not start the receiving service"
@@ -384,6 +408,7 @@ class NearbyManager(context: Context) {
             }
         }
         receiveReady = false
+        updateMulticastLock()
         receiveError = null
         incomingRequest?.decision?.complete(false)
         incomingRequest = null
@@ -440,6 +465,7 @@ class NearbyManager(context: Context) {
                     registrationListener = null
                     ownServiceName = null
                     receiving = false
+                    updateMulticastLock()
                     receiveReady = false
                     receiveFailed = true
                     receiveError = "Could not publish this phone on the local network (code $errorCode)"
@@ -926,6 +952,7 @@ class NearbyManager(context: Context) {
                 main.post {
                     if (generation == discoveryGeneration && discoveryListener === this) {
                         searching = false
+                        updateMulticastLock()
                         searchFailed = true
                         discoveryListener = null
                         devices.clear()
@@ -948,12 +975,14 @@ class NearbyManager(context: Context) {
         }
         discoveryListener = listener
         searching = true
+        updateMulticastLock()
         try {
             nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (e: Exception) {
             if (generation == discoveryGeneration && discoveryListener === listener) {
                 discoveryListener = null
                 searching = false
+                updateMulticastLock()
                 searchFailed = true
                 devices.clear()
                 synchronized(resolveQueue) {
@@ -967,6 +996,7 @@ class NearbyManager(context: Context) {
 
     fun stopSearching() {
         searching = false
+        updateMulticastLock()
         val listener = discoveryListener
         discoveryListener = null
         synchronized(resolveQueue) {
