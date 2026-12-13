@@ -1,5 +1,17 @@
 package com.myshare.premium.ui
 
+import androidx.compose.material.icons.filled.Search
+
+import androidx.compose.material3.FilterChip
+
+import androidx.compose.material3.OutlinedTextFieldDefaults
+
+import androidx.compose.ui.viewinterop.AndroidView
+
+import android.webkit.WebViewClient
+
+import android.webkit.WebView
+
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -143,83 +155,142 @@ fun MyShareApp() {
             when {
                 screen == SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
                 tab == 0 -> HomeScreen(
-                    onSend = { beginNearbyAction(1) },
-                    onReceive = { beginNearbyAction(2) }
-                )
-                tab == 1 -> SendScreen(onBack = { tab = 0 })
-                tab == 2 -> HistoryScreen()
-                else -> SettingsScreen()
-            }
-        }
-    }
-}
-
-@Composable
+                    onSend =@Composable
 fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("All") }
+    val videoQuery = when (category) {
+        "Music" -> "popular music videos"
+        "Gaming" -> "gaming videos"
+        "Live" -> "live streams"
+        "Trending" -> "trending videos India"
+        else -> if (search.isBlank()) "popular videos India" else search
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    Icons.Filled.Share,
-                    contentDescription = null,
-                    tint = CyanColor,
-                    modifier = Modifier.height(34.dp).width(34.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Icon(Icons.Filled.Share, contentDescription = null, tint = CyanColor, modifier = Modifier.height(34.dp).width(34.dp))
+                Column {
                     Text("MyShare", color = Color(0xFF101828), fontSize = 25.sp)
                     Text(manager.deviceName, color = MutedColor, fontSize = 12.sp)
                 }
             }
-            Card(
-                shape = RoundedCornerShape(50.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF7F2))
+            Text("SCAN  ⚙", color = CyanColor, fontSize = 14.sp)
+        }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it; category = "All" },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
+            placeholder = { Text("Search videos, files, apps…") },
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = CyanColor,
+                unfocusedBorderColor = Color(0xFFDCE5F2)
+            )
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onSend, modifier = Modifier.weight(1f).height(104.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087CF0))
             ) {
-                Text(
-                    "●  READY",
-                    color = Color(0xFF15966B),
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Send, contentDescription = null)
+                    Text("SEND", fontSize = 18.sp)
+                }
+            }
+            Button(
+                onClick = onReceive, modifier = Modifier.weight(1f).height(104.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5846E8))
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Share, contentDescription = null)
+                    Text("RECEIVE", fontSize = 18.sp)
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("Photos", "Videos", "Apps", "Files").forEach { item ->
+                Card(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardColor)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 15.dp, horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            when(item) { "Photos" -> "▧"; "Videos" -> "▶"; "Apps" -> "▣"; else -> "▰" },
+                            color = CyanColor, fontSize = 23.sp
+                        )
+                        Text(item, color = Color(0xFF172033), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("YouTube", color = Color(0xFF172033), fontSize = 21.sp)
+            Text("Play videos here", color = MutedColor, fontSize = 11.sp)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("All", "Music", "Gaming", "Live", "Trending").forEach { item ->
+                FilterChip(
+                    selected = category == item,
+                    onClick = { category = item; search = "" },
+                    label = { Text(item, fontSize = 11.sp) }
                 )
             }
         }
 
-        // Keep this open white area intentionally; future home features can be added here.
-        Spacer(modifier = Modifier.weight(1f))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Card(
+            modifier = Modifier.fillMaxWidth().height(480.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8FC))
         ) {
-            Button(
-                onClick = onSend,
-                modifier = Modifier.weight(1f).height(116.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087CF0), contentColor = Color.White)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.height(31.dp).width(31.dp))
-                    Text("SEND", fontSize = 19.sp)
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        webViewClient = WebViewClient()
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = true
+                        settings.loadsImagesAutomatically = true
+                        loadUrl("https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(videoQuery, "UTF-8"))
+                    }
+                },
+                update = { view ->
+                    val target = "https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(videoQuery, "UTF-8")
+                    if (view.tag != target) {
+                        view.tag = target
+                        view.loadUrl(target)
+                    }
                 }
-            }
-            Button(
-                onClick = onReceive,
-                modifier = Modifier.weight(1f).height(116.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5846E8), contentColor = Color.White)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            )
+        }
+    }
+}
+p)) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.height(31.dp).width(31.dp))
                     Text("RECEIVE", fontSize = 19.sp)
                 }
