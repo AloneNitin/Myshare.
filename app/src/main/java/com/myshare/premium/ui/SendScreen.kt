@@ -119,7 +119,7 @@ fun SendScreen(onBack: () -> Unit) {
                 )
                 Text(
                     text = stringResource(R.string.send_title),
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = androidx.compose.ui.graphics.Color(0xFF172033),
                     fontSize = 28.sp,
                     modifier = Modifier.padding(top = 3.dp, bottom = 6.dp)
                 )
@@ -167,7 +167,7 @@ fun SendScreen(onBack: () -> Unit) {
                     ) {
                         Text(
                             text = file.name,
-                            color = androidx.compose.ui.graphics.Color.White,
+                            color = androidx.compose.ui.graphics.Color(0xFF172033),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
