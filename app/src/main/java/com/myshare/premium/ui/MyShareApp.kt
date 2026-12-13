@@ -155,7 +155,26 @@ fun MyShareApp() {
             when {
                 screen == SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
                 tab == 0 -> HomeScreen(
-                    onSend =@Composable
+                    onSend = { beginNearbyAction(1) },
+                    onReceive = { beginNearbyAction(2) }
+                )
+                tab == 1 -> SendScreen(onBack = { tab = 0 })
+                tab == 2 -> Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Transfer history", color = Color(0xFF172033), fontSize = 25.sp)
+                    val records = HistoryStore.load(context)
+                    if (records.isEmpty()) Text("No transfers yet", color = MutedColor)
+                    else Text("${records.size} saved transfer record(s)", color = MutedColor)
+                }
+                else -> SettingsScreen()
+            }
+        }
+    }
+}
+
+@Composable
 fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { NearbyHolder.get(context) }
@@ -168,6 +187,8 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         "Trending" -> "trending videos India"
         else -> if (search.isBlank()) "popular videos India" else search
     }
+    val target = "https://m.youtube.com/results?search_query=" +
+        java.net.URLEncoder.encode(videoQuery, "UTF-8")
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -194,8 +215,8 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
             onValueChange = { search = it; category = "All" },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
-            placeholder = { Text("Search videos, files, apps…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search YouTube") },
+            placeholder = { Text("Search YouTube videos…") },
             shape = RoundedCornerShape(28.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CyanColor,
@@ -239,7 +260,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            when(item) { "Photos" -> "▧"; "Videos" -> "▶"; "Apps" -> "▣"; else -> "▰" },
+                            when (item) { "Photos" -> "▧"; "Videos" -> "▶"; "Apps" -> "▣"; else -> "▰" },
                             color = CyanColor, fontSize = 23.sp
                         )
                         Text(item, color = Color(0xFF172033), fontSize = 12.sp)
@@ -250,7 +271,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
 
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("YouTube", color = Color(0xFF172033), fontSize = 21.sp)
-            Text("Play videos here", color = MutedColor, fontSize = 11.sp)
+            Text("Watch in MyShare", color = MutedColor, fontSize = 11.sp)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("All", "Music", "Gaming", "Live", "Trending").forEach { item ->
@@ -263,7 +284,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         }
 
         Card(
-            modifier = Modifier.fillMaxWidth().height(480.dp),
+            modifier = Modifier.fillMaxWidth().height(520.dp),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8FC))
         ) {
@@ -276,11 +297,13 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = true
                         settings.loadsImagesAutomatically = true
-                        loadUrl("https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(videoQuery, "UTF-8"))
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        tag = target
+                        loadUrl(target)
                     }
                 },
                 update = { view ->
-                    val target = "https://m.youtube.com/results?search_query=" + java.net.URLEncoder.encode(videoQuery, "UTF-8")
                     if (view.tag != target) {
                         view.tag = target
                         view.loadUrl(target)
@@ -288,16 +311,6 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                 }
             )
         }
-    }
-}
-p)) {
-                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.height(31.dp).width(31.dp))
-                    Text("RECEIVE", fontSize = 19.sp)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(0.55f))
     }
 }
 
