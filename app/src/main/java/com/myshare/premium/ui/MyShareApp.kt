@@ -431,42 +431,22 @@ private fun SettingsScreen() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("SECURE QR PAIRING", color = CyanColor, fontSize = 14.sp)
                 Text(
-                    "Generate a pairing secret on one phone, then scan its QR code on the other phone. The same secret must be saved on both devices.",
+                    "No codes to type. Create a QR on one phone, then scan it from the other phone. Both phones will save the same encrypted pairing key for future transfers.",
                     color = MutedColor,
                     fontSize = 13.sp
                 )
-                OutlinedTextField(
-                    value = pairingDraft,
-                    onValueChange = { pairingDraft = it.filterNot(Char::isWhitespace).lowercase().take(64) },
-                    label = { Text("64-character pairing secret") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            try {
-                                pairingDraft = manager.generatePairingCode()
-                                pairingMessage = "New pairing secret generated and protected by Android Keystore. Share its QR with the other phone."
-                            } catch (_: Exception) {
-                                pairingMessage = "Could not protect the pairing secret on this phone. Check device security and try again."
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
-                    ) { Text("Generate") }
-                    Button(
-                        onClick = {
-                            pairingMessage = if (manager.updatePairingCode(pairingDraft)) {
-                                "Pairing secret saved on this phone."
-                            } else {
-                                "Invalid secret. Enter exactly 64 hexadecimal characters."
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
-                    ) { Text("Save") }
-                }
+                Button(
+                    onClick = {
+                        try {
+                            pairingDraft = manager.generatePairingCode()
+                            pairingMessage = "Your secure QR is ready. On the other phone, tap Scan pairing QR. You only need to do this once."
+                        } catch (_: Exception) {
+                            pairingMessage = "Could not protect the pairing secret on this phone. Check device security and try again."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
+                ) { Text(if (manager.pairingCode.length == 64) "Generate new pairing QR" else "Create my pairing QR") }
                 Button(
                     onClick = {
                         val options = GmsBarcodeScannerOptions.Builder()
@@ -505,7 +485,7 @@ private fun SettingsScreen() {
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     )
                 } else {
-                    Text("Generate a pairing secret to create your QR code.", color = MutedColor, fontSize = 12.sp)
+                    Text("Tap Create my pairing QR. Then use Scan pairing QR on the other phone.", color = MutedColor, fontSize = 12.sp)
                 }
                 if (pairingMessage.isNotBlank()) {
                     Text(pairingMessage, color = CyanColor, fontSize = 12.sp)
