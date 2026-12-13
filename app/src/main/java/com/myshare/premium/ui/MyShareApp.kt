@@ -283,34 +283,8 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth().height(520.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF5F8FC))
-        ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        webViewClient = WebViewClient()
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = true
-                        settings.loadsImagesAutomatically = true
-                        settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
-                        tag = target
-                        loadUrl(target)
-                    }
-                },
-                update = { view ->
-                    if (view.tag != target) {
-                        view.tag = target
-                        view.loadUrl(target)
-                    }
-                }
-            )
-        }
+        YouTubeVideosSection(query = videoQuery)
+
     }
 }
 
