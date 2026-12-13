@@ -160,7 +160,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("MYSHARE", color = CyanColor, fontSize = 13.sp, letterSpacing = 2.sp)
-                Text("Share anything. Fast.", color = Color.White, fontSize = 24.sp)
+                Text("Share anything. Fast.", color = Color(0xFF172033), fontSize = 24.sp)
             }
             Card(shape = RoundedCornerShape(50.dp), colors = CardDefaults.cardColors(containerColor = CardColor)) {
                 Text("●  READY", color = CyanColor, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
@@ -214,12 +214,12 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("YOUR DEVICE", color = MutedColor, fontSize = 11.sp, letterSpacing = 1.2.sp)
-                Text(manager.deviceName, color = Color.White, fontSize = 18.sp)
+                Text(manager.deviceName, color = Color(0xFF172033), fontSize = 18.sp)
                 Text("Nearby sharing • Local connection", color = CyanColor, fontSize = 12.sp)
             }
         }
 
-        Text("SHARE FILES", color = Color.White, fontSize = 18.sp)
+        Text("SHARE FILES", color = Color(0xFF172033), fontSize = 18.sp)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf("PHOTOS" to "Images", "VIDEOS" to "Movies", "APPS" to "Apps").forEach { (heading, caption) ->
                 Card(
@@ -229,7 +229,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(heading, color = CyanColor, fontSize = 11.sp)
-                        Text(caption, color = Color.White, fontSize = 13.sp)
+                        Text(caption, color = Color(0xFF172033), fontSize = 13.sp)
                     }
                 }
             }
@@ -342,7 +342,7 @@ private fun SettingsScreen() {
                 fontSize = 10.sp,
                 letterSpacing = 1.5.sp
             )
-            Text("Settings", color = Color.White, fontSize = 29.sp)
+            Text("Settings", color = Color(0xFF172033), fontSize = 29.sp)
             Text(
                 "Manage your device, connection and security preferences.",
                 color = MutedColor,
@@ -357,7 +357,7 @@ private fun SettingsScreen() {
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("DEVICE", color = MutedColor, fontSize = 12.sp)
-                Text(manager.deviceName, color = Color.White, fontSize = 19.sp)
+                Text(manager.deviceName, color = Color(0xFF172033), fontSize = 19.sp)
                 Text(
                     "This is the name other MyShare devices see on your local network.",
                     color = MutedColor,
@@ -382,7 +382,7 @@ private fun SettingsScreen() {
                 Text("CONNECTION", color = CyanColor, fontSize = 14.sp)
                 Text(
                     "Both phones must be connected to the same Wi-Fi network, or one phone can create a hotspot for the other to join.",
-                    color = Color.White,
+                    color = Color(0xFF172033),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
@@ -404,7 +404,7 @@ private fun SettingsScreen() {
                 Text("TRANSFER & SECURITY", color = CyanColor, fontSize = 14.sp)
                 Text(
                     "Every incoming transfer requires your approval. Files are verified with SHA-256, and interrupted transfers can keep partial data for a later resume.",
-                    color = Color.White,
+                    color = Color(0xFF172033),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
@@ -502,7 +502,7 @@ private fun SettingsScreen() {
                 Text("STORAGE", color = CyanColor, fontSize = 14.sp)
                 Text(
                     "On Android 10 and newer, received files are saved in Downloads/MyShare. On older Android versions, files are saved in the app-specific Downloads/MyShare folder.",
-                    color = Color.White,
+                    color = Color(0xFF172033),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
@@ -524,7 +524,7 @@ private fun SettingsScreen() {
                 Text("HISTORY & DATA", color = CyanColor, fontSize = 14.sp)
                 Text(
                     "$historyCount saved transfer record(s). Clearing history does not delete files from Downloads.",
-                    color = Color.White,
+                    color = Color(0xFF172033),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
