@@ -240,6 +240,8 @@ class NearbyManager(context: Context) {
         private set
     var sendOutcome by mutableStateOf(Outcome.NONE)
         private set
+    var sendError by mutableStateOf<String?>(null)
+        private set
 
     // Prevent delayed failures from an old receiver thread changing a newer session's UI.
     @Volatile private var receiveGeneration = 0L
@@ -1091,6 +1093,7 @@ class NearbyManager(context: Context) {
         }
         cancelled = false
         sendOutcome = Outcome.NONE
+        sendError = null
         sendProgress = null
         sendTargetName = device.name
         transferring = true
@@ -1220,6 +1223,10 @@ class NearbyManager(context: Context) {
                 }
             } catch (e: Exception) {
                 outcome = if (cancelled) Outcome.CANCELLED else Outcome.FAILED
+                val detail = e.message?.take(180)?.ifBlank { null }
+                main.post {
+                    sendError = if (cancelled) "Transfer cancelled." else detail ?: "Connection failed. Check both phones are on the same local Wi-Fi or hotspot and have scanned the same pairing QR."
+                }
             } finally {
                 try {
                     if (transferWakeLock?.isHeld == true) transferWakeLock?.release()
