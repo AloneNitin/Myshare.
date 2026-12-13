@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -139,6 +140,28 @@ fun SendScreen(onBack: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
                 ) {
                     Text(stringResource(R.string.send_choose))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(onClick = { launcher.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f)) { Text("Photos") }
+                    OutlinedButton(onClick = { launcher.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) { Text("Videos") }
+                    OutlinedButton(onClick = { launcher.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f)) { Text("Music") }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { launcher.launch(arrayOf("application/vnd.android.package-archive")) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Apps / APK") }
+                    OutlinedButton(
+                        onClick = { launcher.launch(arrayOf("application/pdf", "text/*", "application/msword", "application/vnd.openxmlformats-officedocument.*")) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Documents") }
                 }
 
                 Text(
