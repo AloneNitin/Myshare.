@@ -76,7 +76,7 @@ fun ProgressBlock(progress: Progress, onCancel: () -> Unit) {
                 progress.index + 1,
                 progress.count
             ),
-            color = Color.White,
+            color = Color(0xFF172033),
             fontSize = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -145,48 +145,7 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 8.dp)
         )
-        OutlinedButton(
-            onClick = { wifiDirect.discoverPeers() },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        ) {
-            Text("Find Wi-Fi Direct devices")
-        }
-        Text(wifiDirect.status.value, color = MutedColor, fontSize = 12.sp)
-        wifiDirect.peers.forEach { peer ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clickable { wifiDirect.connect(peer) },
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = CardColor)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(peer.deviceName.ifBlank { "Wi-Fi Direct device" }, color = Color.White)
-                    Text("Tap to connect", color = MutedColor, fontSize = 12.sp)
-                }
-            }
-        }
-        wifiDirect.connectedHost.value?.let { host ->
-            if (items.isNotEmpty()) {
-                Button(
-                    onClick = {
-                        val sendIntent = Intent(context, SendForegroundService::class.java).apply {
-                            action = SendForegroundService.ACTION_SEND
-                            putExtra(SendForegroundService.EXTRA_DEVICE_NAME, host.name)
-                            putExtra(SendForegroundService.EXTRA_DEVICE_ADDRESS, host.address.hostAddress)
-                            putExtra(SendForegroundService.EXTRA_DEVICE_PORT, host.port)
-                            putParcelableArrayListExtra(SendForegroundService.EXTRA_URIS, ArrayList(items.map { it.uri }))
-                            putStringArrayListExtra(SendForegroundService.EXTRA_NAMES, ArrayList(items.map { it.name }))
-                            putExtra(SendForegroundService.EXTRA_SIZES, items.map { it.size }.toLongArray())
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(sendIntent)
-                        else context.startService(sendIntent)
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CyanColor)
-                ) { Text("Send selected files via Wi-Fi Direct") }
-            } else {
-                Text("Connected to ${host.name}. Select files to send.", color = CyanColor, fontSize = 13.sp)
-            }
-        }
+        Text("Searching nearby MyShare phones automatically over Wi-Fi or hotspot.", color = MutedColor, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 
         if (manager.searchFailed) {
             Text(
@@ -241,7 +200,7 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
                 colors = CardDefaults.cardColors(containerColor = CardColor)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = device.name, color = Color.White)
+                    Text(text = device.name, color = Color(0xFF172033))
                     Text(
                         text = device.address.hostAddress ?: "",
                         color = MutedColor,
@@ -342,7 +301,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
         )
         Text(
             text = stringResource(R.string.receive_title),
-            color = Color.White,
+            color = Color(0xFF172033),
             fontSize = 28.sp,
             modifier = Modifier.padding(top = 3.dp, bottom = 12.dp)
         )
@@ -357,7 +316,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     text = stringResource(R.string.receive_name, manager.deviceName),
-                    color = Color.White,
+                    color = Color(0xFF172033),
                     fontSize = 16.sp
                 )
                 Text(
@@ -373,11 +332,6 @@ fun ReceiveScreen(onBack: () -> Unit) {
                 manager.receiveError?.let { error ->
                     Text(text = error, color = MutedColor, fontSize = 13.sp)
                 }
-                Text(
-                    text = "Wi-Fi Direct: ${wifiDirect.status.value}",
-                    color = MutedColor,
-                    fontSize = 12.sp
-                )
             }
         }
         if (manager.pairingCode.length != 64) {
@@ -390,7 +344,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
                     Text("SECURE PAIRING REQUIRED", color = Color(0xFFFFC36B), fontSize = 13.sp)
                     Text(
                         "This phone is visible, but file transfers are blocked until both phones share the same secure pairing QR code. Open Settings, generate a QR on one phone, then scan it on the other.",
-                        color = Color.White,
+                        color = Color(0xFF172033),
                         fontSize = 13.sp
                     )
                 }
@@ -444,7 +398,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
                             request.names.size,
                             Formatter.formatFileSize(context, request.sizes.sum())
                         ),
-                        color = Color.White,
+                        color = Color(0xFF172033),
                         fontSize = 15.sp
                     )
                     request.names.take(5).forEach { name ->
@@ -482,7 +436,7 @@ fun ReceiveScreen(onBack: () -> Unit) {
                             onClick = { manager.respond(false) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.receive_decline), color = Color.White)
+                            Text(stringResource(R.string.receive_decline), color = Color(0xFF172033))
                         }
                     }
                 }
