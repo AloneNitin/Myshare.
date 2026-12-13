@@ -101,7 +101,6 @@ class ReceiveForegroundService : Service() {
     private fun stopReceivingAndSelf() {
         handler.removeCallbacks(monitor)
         NearbyHolder.get(applicationContext).stopReceiving()
-        WifiDirectHolder.get(applicationContext).disconnect()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
