@@ -159,7 +159,7 @@ fun SendScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     ) { Text("Apps / APK") }
                     OutlinedButton(
-                        onClick = { launcher.launch(arrayOf("application/pdf", "text/*", "application/msword", "application/vnd.openxmlformats-officedocument.*")) },
+                        onClick = { launcher.launch(arrayOf("application/pdf", "text/plain", "text/csv", "application/msword", "application/rtf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation")) },
                         modifier = Modifier.weight(1f)
                     ) { Text("Documents") }
                 }
