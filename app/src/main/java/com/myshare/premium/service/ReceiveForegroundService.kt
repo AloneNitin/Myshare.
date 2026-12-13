@@ -13,7 +13,6 @@ import android.os.IBinder
 import android.os.Looper
 import com.myshare.premium.MainActivity
 import com.myshare.premium.net.NearbyHolder
-import com.myshare.premium.net.WifiDirectHolder
 import com.myshare.premium.net.Outcome
 
 class ReceiveForegroundService : Service() {
@@ -84,7 +83,8 @@ class ReceiveForegroundService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         NearbyHolder.get(applicationContext).startReceiving()
-        WifiDirectHolder.get(applicationContext).startHosting()
+        // Keep the existing Wi-Fi/hotspot network intact. NSD + TCP is the primary
+        // automatic discovery path; creating a P2P group here can disconnect Wi-Fi.
         handler.removeCallbacks(monitor)
         handler.post(monitor)
         return START_STICKY
@@ -93,7 +93,6 @@ class ReceiveForegroundService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(monitor)
         NearbyHolder.get(applicationContext).stopReceiving()
-        WifiDirectHolder.get(applicationContext).disconnect()
         super.onDestroy()
     }
 
