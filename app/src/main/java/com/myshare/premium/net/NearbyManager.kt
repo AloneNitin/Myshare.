@@ -589,6 +589,9 @@ class NearbyManager(context: Context) {
             if (busy) {
                 false
             } else {
+                // A previous user-cancelled transfer must not poison the next receive session.
+                // Stop Receiving is still guarded by the receiving flag and socket closure.
+                cancelled = false
                 busy = true
                 true
             }
