@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.myshare.premium.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -71,6 +72,7 @@ fun YouTubeVideosSection(query: String) {
     LaunchedEffect(query) {
         state = YouTubeSearchState(loading = true)
         selectedVideo = null
+        delay(500)
         state = searchYouTube(query)
     }
 
