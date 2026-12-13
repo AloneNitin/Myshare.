@@ -255,6 +255,14 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
         manager.sendProgress?.let { progress ->
             ProgressBlock(progress) { manager.cancelTransfer() }
         }
+        manager.sendError?.let { detail ->
+            Text(
+                text = "Transfer detail: $detail",
+                color = Color(0xFFFFC36B),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
         if (manager.sendOutcome == Outcome.DONE) {
             Text(
                 stringResource(R.string.send_done, manager.sendTargetName ?: ""),
