@@ -1,6 +1,12 @@
 package com.myshare.premium.ui
 
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,8 +78,36 @@ private val tabs = listOf(
 
 @Composable
 fun MyShareApp() {
+    val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var screen by rememberSaveable { mutableIntStateOf(SCREEN_HOME) }
+    var pendingAction by rememberSaveable { mutableIntStateOf(0) }
+    val nearbyPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.NEARBY_WIFI_DEVICES
+    } else {
+        Manifest.permission.ACCESS_FINE_LOCATION
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (pendingAction == 1) tab = 1
+            if (pendingAction == 2) screen = SCREEN_RECEIVE
+        } else {
+            Toast.makeText(context, "Allow Nearby devices permission to discover and connect to phones.", Toast.LENGTH_LONG).show()
+        }
+        pendingAction = 0
+    }
+    fun beginNearbyAction(action: Int) {
+        pendingAction = action
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, nearbyPermission) == PackageManager.PERMISSION_GRANTED) {
+            if (action == 1) tab = 1
+            if (action == 2) screen = SCREEN_RECEIVE
+            pendingAction = 0
+        } else {
+            permissionLauncher.launch(nearbyPermission)
+        }
+    }
 
     BackHandler(enabled = screen == SCREEN_RECEIVE) { screen = SCREEN_HOME }
     BackHandler(enabled = screen == SCREEN_HOME && tab != 0) { tab = 0 }
@@ -109,8 +143,8 @@ fun MyShareApp() {
             when {
                 screen == SCREEN_RECEIVE -> ReceiveScreen(onBack = { screen = SCREEN_HOME })
                 tab == 0 -> HomeScreen(
-                    onSend = { tab = 1 },
-                    onReceive = { screen = SCREEN_RECEIVE }
+                    onSend = { beginNearbyAction(1) },
+                    onReceive = { beginNearbyAction(2) }
                 )
                 tab == 1 -> SendScreen(onBack = { tab = 0 })
                 tab == 2 -> HistoryScreen()
