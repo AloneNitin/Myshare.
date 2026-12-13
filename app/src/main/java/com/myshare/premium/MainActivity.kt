@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,7 +13,22 @@ import com.myshare.premium.ui.theme.MyShareTheme
 
 class MainActivity : ComponentActivity() {
     private val permissionRequest =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val nearbyPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Manifest.permission.NEARBY_WIFI_DEVICES
+            } else {
+                Manifest.permission.ACCESS_FINE_LOCATION
+            }
+            if (results[nearbyPermission] == false) {
+                Toast.makeText(
+                    this,
+                    "Allow Nearby devices permission so MyShare can find and connect to phones.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            // Notification permission is optional for foreground transfer notifications.
+            // A denial must not prevent the user from opening MyShare.
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,7 +39,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
-            val wifiPermission = if (Build.VERSION.SDK_INT >= 33) {
+            val wifiPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Manifest.permission.NEARBY_WIFI_DEVICES
             } else {
                 Manifest.permission.ACCESS_FINE_LOCATION
@@ -32,8 +48,9 @@ class MainActivity : ComponentActivity() {
                 add(wifiPermission)
             }
         }
-        // Request the startup permissions in one activity-result flow to avoid
-        // overlapping permission launches when the activity is first created.
+
+        // Ask once automatically when the app opens. Android still requires the
+        // user to approve nearby-device access; MyShare cannot grant it silently.
         if (requiredPermissions.isNotEmpty()) {
             permissionRequest.launch(requiredPermissions.toTypedArray())
         }
