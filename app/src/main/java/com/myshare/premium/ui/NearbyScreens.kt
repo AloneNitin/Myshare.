@@ -110,10 +110,17 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
     val wifiDirect = remember { WifiDirectHolder.get(context) }
     val items = files.map { SendItem(it.uri, it.name, it.size) }
 
+    // Start LAN discovery automatically when the send screen opens.
+    DisposableEffect(manager) {
+        manager.startSearching()
+        onDispose { manager.stopSearching() }
+    }
+
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Button(
             onClick = {
-                if (manager.searching) manager.stopSearching() else manager.startSearching()
+                manager.stopSearching()
+                manager.startSearching()
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -123,7 +130,7 @@ fun NearbyDevicesSection(files: List<PickedFile>) {
         ) {
             Text(
                 stringResource(
-                    if (manager.searching) R.string.nearby_stop else R.string.nearby_find
+                    R.string.nearby_find
                 )
             )
         }
