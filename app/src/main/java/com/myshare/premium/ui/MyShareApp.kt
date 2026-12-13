@@ -1,13 +1,5 @@
 package com.myshare.premium.ui
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -77,19 +69,6 @@ private val tabs = listOf(
     TabItem(R.string.tab_history, Icons.Filled.DateRange),
     TabItem(R.string.tab_settings, Icons.Filled.Settings)
 )
-
-private fun createPairingQrBitmap(value: String): Bitmap? = try {
-    val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420)
-    Bitmap.createBitmap(420, 420, Bitmap.Config.ARGB_8888).also { bitmap ->
-        for (x in 0 until 420) {
-            for (y in 0 until 420) {
-                bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-            }
-        }
-    }
-} catch (_: Exception) {
-    null
-}
 
 @Composable
 fun MyShareApp() {
@@ -272,13 +251,7 @@ private fun SettingsScreen() {
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showDeviceNameDialog by remember { mutableStateOf(false) }
     var editedDeviceName by remember { mutableStateOf(manager.deviceName) }
-    var pairingDraft by remember { mutableStateOf(manager.pairingCode) }
-    var pairingMessage by remember { mutableStateOf("") }
-    val pairingQr = remember(manager.pairingCode) {
-        if (manager.pairingCode.length == 64) {
-            createPairingQrBitmap("MYSHARE_PAIR_V1:" + manager.pairingCode)
-        } else null
-    }
+
 
     if (showDeviceNameDialog) {
         AlertDialog(
@@ -420,76 +393,6 @@ private fun SettingsScreen() {
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 7.dp)
                 )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = CardColor)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("SECURE QR PAIRING", color = CyanColor, fontSize = 14.sp)
-                Text(
-                    "No codes to type. Create a QR on one phone, then scan it from the other phone. Both phones will save the same encrypted pairing key for future transfers.",
-                    color = MutedColor,
-                    fontSize = 13.sp
-                )
-                Button(
-                    onClick = {
-                        try {
-                            pairingDraft = manager.generatePairingCode()
-                            pairingMessage = "Your secure QR is ready. On the other phone, tap Scan pairing QR. You only need to do this once."
-                        } catch (_: Exception) {
-                            pairingMessage = "Could not protect the pairing secret on this phone. Check device security and try again."
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
-                ) { Text(if (manager.pairingCode.length == 64) "Generate new pairing QR" else "Create my pairing QR") }
-                Button(
-                    onClick = {
-                        val options = GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                            .build()
-                        GmsBarcodeScanning.getClient(context, options).startScan()
-                            .addOnSuccessListener { barcode ->
-                                val raw = barcode.rawValue.orEmpty()
-                                val secret = raw.removePrefix("MYSHARE_PAIR_V1:")
-                                pairingDraft = secret
-                                pairingMessage = if (raw.startsWith("MYSHARE_PAIR_V1:") &&
-                                    manager.updatePairingCode(secret)
-                                ) {
-                                    "QR scanned. Matching pairing secret saved."
-                                } else {
-                                    "This QR code is not a valid MyShare pairing code."
-                                }
-                            }
-                            .addOnFailureListener {
-                                pairingMessage = "QR scan cancelled or unavailable. Try again."
-                            }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
-                ) { Text("Scan pairing QR") }
-                if (pairingQr != null) {
-                    Image(
-                        bitmap = pairingQr.asImageBitmap(),
-                        contentDescription = "MyShare secure pairing QR code",
-                        modifier = Modifier.align(Alignment.CenterHorizontally).width(220.dp).height(220.dp)
-                    )
-                    Text(
-                        "Show this QR to the other phone and scan it there.",
-                        color = MutedColor,
-                        fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                } else {
-                    Text("Tap Create my pairing QR. Then use Scan pairing QR on the other phone.", color = MutedColor, fontSize = 12.sp)
-                }
-                if (pairingMessage.isNotBlank()) {
-                    Text(pairingMessage, color = CyanColor, fontSize = 12.sp)
-                }
             }
         }
 
