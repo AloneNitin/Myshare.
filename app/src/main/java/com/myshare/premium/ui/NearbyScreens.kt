@@ -79,58 +79,57 @@ fun SecurePairingCard(manager: NearbyManager) {
         if (showQr && paired) pairingQrBitmap("MYSHARE_PAIR_V1:" + manager.pairingCode) else null
     }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = CardColor)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (paired) "SECURE PAIRING READY" else "CONNECT PHONES ONCE", color = CyanColor, fontSize = 13.sp)
-            Text(
-                if (paired) "This phone is paired. Other phones can scan your QR once; future transfers connect without repeating setup."
-                else "Create a secure QR on one phone, then scan it on the other. You only need to do this once.",
-                color = Color(0xFF172033), fontSize = 13.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = {
-                        try {
-                            if (!paired) manager.generatePairingCode()
-                            showQr = true
-                            message = "Show this QR to the other phone and scan it there."
-                        } catch (_: Exception) {
-                            message = "Could not create a secure key on this phone. Check device security."
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(if (paired) "SECURE PAIRING READY" else "OPTIONAL QR CONNECTION", color = CyanColor, fontSize = 11.sp)
+                    Text(
+                        if (paired) "Scan once to pair another phone."
+                        else "QR is an optional connection shortcut.",
+                        color = MutedColor, fontSize = 11.sp
+                    )
+                }
+                TextButton(onClick = {
+                    val options = GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                    GmsBarcodeScanning.getClient(context, options).startScan()
+                        .addOnSuccessListener { barcode ->
+                            val raw = barcode.rawValue.orEmpty()
+                            val secret = raw.removePrefix("MYSHARE_PAIR_V1:")
+                            message = if (raw.startsWith("MYSHARE_PAIR_V1:") && manager.updatePairingCode(secret)) {
+                                showQr = false
+                                "Secure pairing saved."
+                            } else "This is not a valid MyShare pairing QR."
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = VioletColor)
-                ) { Text(if (paired) "Show my QR" else "Create QR") }
-                OutlinedButton(
-                    onClick = {
-                        val options = GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-                        GmsBarcodeScanning.getClient(context, options).startScan()
-                            .addOnSuccessListener { barcode ->
-                                val raw = barcode.rawValue.orEmpty()
-                                val secret = raw.removePrefix("MYSHARE_PAIR_V1:")
-                                message = if (raw.startsWith("MYSHARE_PAIR_V1:") && manager.updatePairingCode(secret)) {
-                                    showQr = false
-                                    "Secure pairing saved. You are ready to transfer."
-                                } else "This is not a valid MyShare pairing QR."
-                            }
-                            .addOnFailureListener { message = "QR scan cancelled or unavailable. Try again." }
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Scan QR", color = Color(0xFF172033)) }
+                        .addOnFailureListener { message = "QR scan cancelled or unavailable. Try again." }
+                }) { Text("Scan QR", color = VioletColor, fontSize = 13.sp) }
+                TextButton(onClick = {
+                    try {
+                        if (!paired) manager.generatePairingCode()
+                        showQr = !showQr
+                        message = if (showQr) "Show this QR to the trusted phone." else ""
+                    } catch (_: Exception) {
+                        message = "Could not create a secure QR on this phone."
+                    }
+                }) { Text(if (showQr) "Hide QR" else "My QR", color = VioletColor, fontSize = 13.sp) }
             }
             if (qr != null) {
                 Image(
                     bitmap = qr.asImageBitmap(),
                     contentDescription = "MyShare secure pairing QR",
-                    modifier = Modifier.align(Alignment.CenterHorizontally).height(190.dp).fillMaxWidth(),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).height(170.dp).fillMaxWidth(),
                     contentScale = ContentScale.Fit
                 )
             }
-            if (message.isNotBlank()) Text(message, color = MutedColor, fontSize = 12.sp)
+            if (message.isNotBlank()) Text(message, color = MutedColor, fontSize = 11.sp)
         }
     }
 }
@@ -409,16 +408,40 @@ fun ReceiveScreen(onBack: () -> Unit) {
                     color = Color(0xFF172033),
                     fontSize = 16.sp
                 )
-                Text(
-                    text = when {
-                        manager.receiveFailed -> "Receiver failed to start"
-                        manager.receiveReady -> "Ready to receive files"
-                        manager.receiving -> "Starting receiver… please wait"
-                        else -> "Receiving is stopped"
-                    },
-                    color = if (manager.receiveReady) CyanColor else MutedColor,
-                    fontSize = 14.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (manager.receiving && !manager.receiveReady && !manager.receiveFailed) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.height(34.dp),
+                            color = CyanColor,
+                            strokeWidth = 3.dp
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                manager.receiveFailed -> "Receiver failed to start"
+                                manager.receiveReady -> "Ready to receive"
+                                manager.receiving -> "Searching for sender…"
+                                else -> "Tap Receive to get ready"
+                            },
+                            color = if (manager.receiveReady) CyanColor else Color(0xFF172033),
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            text = when {
+                                manager.receiveReady -> "Keep this screen open. Nearby phones can now find you."
+                                manager.receiving -> "Keep Wi-Fi on. MyShare is making your phone discoverable."
+                                else -> "MyShare will prepare your phone automatically."
+                            },
+                            color = MutedColor,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
                 manager.receiveError?.let { error ->
                     Text(text = error, color = MutedColor, fontSize = 13.sp)
                 }
