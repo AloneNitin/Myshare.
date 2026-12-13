@@ -243,7 +243,7 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(heading, color = VioletColor, fontSize = 11.sp)
-                        Text(caption, color = Color.White, fontSize = 13.sp)
+                        Text(caption, color = Color(0xFF172033), fontSize = 13.sp)
                     }
                 }
             }
@@ -256,9 +256,9 @@ fun HomeScreen(onSend: () -> Unit, onReceive: () -> Unit) {
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("HOW IT WORKS", color = CyanColor, fontSize = 12.sp, letterSpacing = 1.2.sp)
-                Text("1. Choose Send or Receive", color = Color.White, fontSize = 14.sp)
-                Text("2. Connect the phones nearby", color = Color.White, fontSize = 14.sp)
-                Text("3. Approve the transfer and watch progress", color = Color.White, fontSize = 14.sp)
+                Text("1. Choose Send or Receive", color = Color(0xFF172033), fontSize = 14.sp)
+                Text("2. Connect the phones nearby", color = Color(0xFF172033), fontSize = 14.sp)
+                Text("3. Approve the transfer and watch progress", color = Color(0xFF172033), fontSize = 14.sp)
                 Text("Files stay on your devices. No cloud upload.", color = MutedColor, fontSize = 12.sp)
             }
         }
