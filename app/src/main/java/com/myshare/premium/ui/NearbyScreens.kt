@@ -365,6 +365,29 @@ fun ReceiveScreen(onBack: () -> Unit) {
                 )
             }
         }
+        if (manager.pairingCode.length != 64) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = CardColor)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SECURE PAIRING REQUIRED", color = Color(0xFFFFC36B), fontSize = 13.sp)
+                    Text(
+                        "This phone is visible, but file transfers are blocked until both phones share the same secure pairing QR code. Open Settings, generate a QR on one phone, then scan it on the other.",
+                        color = Color.White,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        } else {
+            Text(
+                "Secure pairing is configured. The other phone must have the same pairing QR secret.",
+                color = CyanColor,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
         manager.incoming?.let { peer ->
             Text(
                 text = "Connection check from $peer. This is not a file request. The sender must select files and tap this phone to send them.",
